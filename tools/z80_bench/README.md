@@ -73,7 +73,7 @@ writes to registers 0/2/4 whose value already matched the hardware shadow.
 Initial footprint: driver `_CODE` 4028 B, `_DATA` 434 B, initialized RAM 5 B,
 and initializer ROM 5 B; PC-88 HAL `_CODE` 105 B. The 4 B of fake platform
 globals in the runner are excluded. This is the baseline before the LFO counter
-optimization; the current driver uses 3983 B of `_CODE` and the same 439 B RAM.
+optimization; the current driver uses 3981 B of `_CODE` and the same 439 B RAM.
 
 Evaluate future candidates individually,
 reporting code/RAM deltas, average/peak T-state deltas, write counts and parity.
@@ -126,3 +126,24 @@ CALL. This helps SSG LFO and SSG detune, not FM LFO. No measured tick slows acro
 the 16 workloads, and ordered OPN writes and final driver RAM remain identical.
 This third optimization has been adopted in the driver. The patch is retained
 as a reference diff and should not be applied again.
+
+## Adopted pitch-clamp sign-check optimization
+
+`clamp_sign_experiment.patch` replaces each clamp's `bit 7,h` / conditional
+relative jump / `ld a,h` / `or a` sequence with `ld a,h` / `or a` / `jp m`.
+The OR already supplies both sign and zero flags. The change saves 1 B per
+routine and 2 T for negative inputs or 5 T for nonnegative inputs.
+
+`check_clamps.py` checks the two routines in isolation using the existing
+benchmark runner. After building the runner with `tools/bench_z80.py`, run:
+
+```sh
+python3 tools/z80_bench/check_clamps.py --before /path/to/before.s --after /path/to/after.s
+```
+
+Both versions are checked against the expected clamp result for all 65536
+inputs per routine. Per-input timing comparisons reject any slower input.
+`clamp_sign_experiment.json` records the full-driver comparison: 3983 -> 3981 B
+of code, unchanged RAM, matching ordered OPN writes/final RAM, and no slower
+tick across the 16 workloads. This optimization has been adopted in the driver.
+The patch is retained as a reference diff and should not be applied again.

@@ -1,0 +1,204 @@
+{
+  "experiment": "Use OR sign flag instead of duplicate BIT/sign loads in FM/SSG pitch clamps; adopted in driver",
+  "baseline_driver_sha256": "db0f1cb033e6eef889fec7caa2323bb19957669c031d351d11e78574e4520b50",
+  "candidate_driver_sha256": "4e08972e4a4e7019526a8987996bcefc92cde51f310be1b0619bab0e76106d38",
+  "core_sha256": "4de0513ef6be760a9371929dc8d2215ba29799bcb59125743ea6ec652c6f12db",
+  "code_bytes_before": 3983,
+  "code_bytes_after": 3981,
+  "ram_bytes_before": 439,
+  "ram_bytes_after": 439,
+  "exhaustive_clamps": {
+    "inputs_per_routine": 65536,
+    "routines": [
+      "clamp_fm",
+      "clamp_ssg16"
+    ],
+    "all_outputs_correct": true,
+    "no_input_slower": true,
+    "saved_t_per_call": [
+      2,
+      5
+    ]
+  },
+  "cases": {
+    "idle": {
+      "ticks": 256,
+      "post_first_mean_t_before": 806,
+      "post_first_mean_t_after": 806,
+      "saved_mean_t": 0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "hold_env0": {
+      "ticks": 256,
+      "post_first_mean_t_before": 3635.02,
+      "post_first_mean_t_after": 3635.02,
+      "saved_mean_t": 0.0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "hold_env2": {
+      "ticks": 256,
+      "post_first_mean_t_before": 3878.31,
+      "post_first_mean_t_after": 3878.31,
+      "saved_mean_t": 0.0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_all": {
+      "ticks": 256,
+      "post_first_mean_t_before": 9919.05,
+      "post_first_mean_t_after": 9889.05,
+      "saved_mean_t": 30.0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_fractional": {
+      "ticks": 256,
+      "post_first_mean_t_before": 9919.05,
+      "post_first_mean_t_after": 9889.05,
+      "saved_mean_t": 30.0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_fm_only": {
+      "ticks": 256,
+      "post_first_mean_t_before": 6627,
+      "post_first_mean_t_after": 6612,
+      "saved_mean_t": 15,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_ssg_only": {
+      "ticks": 256,
+      "post_first_mean_t_before": 6927.07,
+      "post_first_mean_t_after": 6912.07,
+      "saved_mean_t": 15.0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_speed2": {
+      "ticks": 256,
+      "post_first_mean_t_before": 7111.33,
+      "post_first_mean_t_after": 7096.39,
+      "saved_mean_t": 14.94,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_delay_speed": {
+      "ticks": 256,
+      "post_first_mean_t_before": 7065.64,
+      "post_first_mean_t_after": 7050.93,
+      "saved_mean_t": 14.71,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_count2": {
+      "ticks": 256,
+      "post_first_mean_t_before": 10025.96,
+      "post_first_mean_t_after": 9995.96,
+      "saved_mean_t": 30.0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_slow_long": {
+      "ticks": 1024,
+      "post_first_mean_t_before": 4367.55,
+      "post_first_mean_t_after": 4367.29,
+      "saved_mean_t": 0.26,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "lfo_count255": {
+      "ticks": 256,
+      "post_first_mean_t_before": 9805.5,
+      "post_first_mean_t_after": 9775.5,
+      "saved_mean_t": 30.0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "sweep_all": {
+      "ticks": 256,
+      "post_first_mean_t_before": 8538.99,
+      "post_first_mean_t_after": 8478.99,
+      "saved_mean_t": 60.0,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "notes_16ticks": {
+      "ticks": 1024,
+      "post_first_mean_t_before": 5258.2,
+      "post_first_mean_t_after": 5256.35,
+      "saved_mean_t": 1.85,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "se_blip": {
+      "ticks": 512,
+      "post_first_mean_t_before": 6218.19,
+      "post_first_mean_t_after": 6217.14,
+      "saved_mean_t": 1.05,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    },
+    "demo": {
+      "ticks": 4096,
+      "post_first_mean_t_before": 5064.92,
+      "post_first_mean_t_after": 5062.28,
+      "saved_mean_t": 2.64,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slower": true
+    }
+  },
+  "total_ticks_per_variant": 9728,
+  "adopted_driver_sha256": "4e08972e4a4e7019526a8987996bcefc92cde51f310be1b0619bab0e76106d38",
+  "adopted_matches_trial_timings_writes_and_final_ram": true
+}

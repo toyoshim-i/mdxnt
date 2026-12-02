@@ -1,0 +1,26 @@
+--- a/src/mdxnt_drv_z80.s
++++ b/src/mdxnt_drv_z80.s
+@@ -159,10 +159,9 @@
+
+ ; Clamp signed HL to [256, 2047]
+ _clamp_fm:
+-        bit     7, h
+-        jr      nz, _cfm_lo
+         ld      a, h
+         or      a
++        jp      m, _cfm_lo
+         jr      z, _cfm_lo
+         cp      #0x08
+         ret     c
+@@ -174,10 +173,9 @@
+
+ ; Clamp signed HL to [16, 4095]
+ _clamp_ssg16:
+-        bit     7, h
+-        jr      nz, _csg_lo
+         ld      a, h
+         or      a
++        jp      m, _csg_lo
+         jr      nz, _csg_hi
+         ld      a, l
+         cp      #16
