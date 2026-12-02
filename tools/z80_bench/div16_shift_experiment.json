@@ -1,0 +1,246 @@
+{
+  "experiment": "Replace symmetric signed divide-by-16 nibble implementation with biased arithmetic shifts; adopted in driver",
+  "baseline_driver_sha256": "2ed76cf8d482fd2f177bcfeb132ab1d53bf79c8491832ea9adb6fe2fe23996d9",
+  "candidate_driver_sha256": "db0f1cb033e6eef889fec7caa2323bb19957669c031d351d11e78574e4520b50",
+  "core_sha256": "4de0513ef6be760a9371929dc8d2215ba29799bcb59125743ea6ec652c6f12db",
+  "code_bytes_before": 4014,
+  "code_bytes_after": 3983,
+  "ram_bytes_before": 439,
+  "ram_bytes_after": 439,
+  "div16_exhaustive_before": {
+    "inputs": 65536,
+    "t_states_including_ret": {
+      "nonnegative": [
+        106
+      ],
+      "negative": [
+        147,
+        152
+      ]
+    }
+  },
+  "div16_exhaustive_after": {
+    "inputs": 65536,
+    "t_states_including_ret": {
+      "nonnegative": [
+        94
+      ],
+      "negative": [
+        110
+      ]
+    }
+  },
+  "cases": {
+    "idle": {
+      "ticks": 256,
+      "post_first_mean_t_before": 806,
+      "post_first_mean_t_after": 806,
+      "saved_mean_t": 0,
+      "post_first_max_t_before": 806,
+      "post_first_max_t_after": 806,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "hold_env0": {
+      "ticks": 256,
+      "post_first_mean_t_before": 3635.02,
+      "post_first_mean_t_after": 3635.02,
+      "saved_mean_t": 0.0,
+      "post_first_max_t_before": 3641,
+      "post_first_max_t_after": 3641,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "hold_env2": {
+      "ticks": 256,
+      "post_first_mean_t_before": 3878.31,
+      "post_first_mean_t_after": 3878.31,
+      "saved_mean_t": 0.0,
+      "post_first_max_t_before": 5417,
+      "post_first_max_t_after": 5417,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_all": {
+      "ticks": 256,
+      "post_first_mean_t_before": 9983.28,
+      "post_first_mean_t_after": 9919.05,
+      "saved_mean_t": 64.23,
+      "post_first_max_t_before": 10400,
+      "post_first_max_t_after": 10289,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_fractional": {
+      "ticks": 256,
+      "post_first_mean_t_before": 9988.93,
+      "post_first_mean_t_after": 9919.05,
+      "saved_mean_t": 69.88,
+      "post_first_max_t_before": 10415,
+      "post_first_max_t_after": 10289,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_fm_only": {
+      "ticks": 256,
+      "post_first_mean_t_before": 6627,
+      "post_first_mean_t_after": 6627,
+      "saved_mean_t": 0,
+      "post_first_max_t_before": 6797,
+      "post_first_max_t_after": 6797,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_ssg_only": {
+      "ticks": 256,
+      "post_first_mean_t_before": 6991.31,
+      "post_first_mean_t_after": 6927.07,
+      "saved_mean_t": 64.24,
+      "post_first_max_t_before": 7238,
+      "post_first_max_t_after": 7127,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_speed2": {
+      "ticks": 256,
+      "post_first_mean_t_before": 7143.38,
+      "post_first_mean_t_after": 7111.33,
+      "saved_mean_t": 32.05,
+      "post_first_max_t_before": 10400,
+      "post_first_max_t_after": 10289,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_delay_speed": {
+      "ticks": 256,
+      "post_first_mean_t_before": 7096.81,
+      "post_first_mean_t_after": 7065.64,
+      "saved_mean_t": 31.17,
+      "post_first_max_t_before": 10400,
+      "post_first_max_t_after": 10289,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_count2": {
+      "ticks": 256,
+      "post_first_mean_t_before": 10080.79,
+      "post_first_mean_t_after": 10025.96,
+      "saved_mean_t": 54.83,
+      "post_first_max_t_before": 10400,
+      "post_first_max_t_after": 10289,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_slow_long": {
+      "ticks": 1024,
+      "post_first_mean_t_before": 4367.77,
+      "post_first_mean_t_after": 4367.55,
+      "saved_mean_t": 0.22,
+      "post_first_max_t_before": 15954,
+      "post_first_max_t_after": 15918,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "lfo_count255": {
+      "ticks": 256,
+      "post_first_mean_t_before": 9841.8,
+      "post_first_mean_t_after": 9805.5,
+      "saved_mean_t": 36.3,
+      "post_first_max_t_before": 10311,
+      "post_first_max_t_after": 10275,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "sweep_all": {
+      "ticks": 256,
+      "post_first_mean_t_before": 8538.99,
+      "post_first_mean_t_after": 8538.99,
+      "saved_mean_t": 0.0,
+      "post_first_max_t_before": 8704,
+      "post_first_max_t_after": 8704,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "notes_16ticks": {
+      "ticks": 1024,
+      "post_first_mean_t_before": 5258.2,
+      "post_first_mean_t_after": 5258.2,
+      "saved_mean_t": 0.0,
+      "post_first_max_t_before": 17406,
+      "post_first_max_t_after": 17406,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "se_blip": {
+      "ticks": 512,
+      "post_first_mean_t_before": 6218.19,
+      "post_first_mean_t_after": 6218.19,
+      "saved_mean_t": 0.0,
+      "post_first_max_t_before": 25490,
+      "post_first_max_t_after": 25490,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    },
+    "demo": {
+      "ticks": 4096,
+      "post_first_mean_t_before": 5064.92,
+      "post_first_mean_t_after": 5064.92,
+      "saved_mean_t": 0.0,
+      "post_first_max_t_before": 30287,
+      "post_first_max_t_after": 30287,
+      "ordered_write_trace_parity_vs_C": true,
+      "final_register_parity_vs_C": true,
+      "write_count_series_unchanged": true,
+      "final_driver_ram_unchanged": true,
+      "no_measured_tick_slowed": true
+    }
+  },
+  "total_ticks_per_variant": 9728,
+  "adopted_driver_sha256": "db0f1cb033e6eef889fec7caa2323bb19957669c031d351d11e78574e4520b50",
+  "adopted_matches_trial_timings_writes_and_final_ram": true
+}

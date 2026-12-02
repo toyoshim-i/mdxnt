@@ -1,0 +1,20 @@
+--- a/src/mdxnt_drv_z80.s
++++ b/src/mdxnt_drv_z80.s
+@@ -1112,8 +1112,6 @@
+         jr      _sc_on_fdirty
+ _sc_lfo_step:
+         ld      a, CH_LFO_S_CNT(ix)
+-        or      a
+-        jr      z, _sc_lfo_s0
+         dec     a
+         ld      CH_LFO_S_CNT(ix), a
+         jr      nz, _sc_on_fdirty
+@@ -1137,8 +1135,6 @@
+         ld      hl, #_sc_flags
+         set     3, (hl)
+         ld      a, CH_LFO_C_CNT(ix)
+-        or      a
+-        jr      z, _sc_lfo_c0
+         dec     a
+         ld      CH_LFO_C_CNT(ix), a
+         jr      nz, _sc_on_fdirty

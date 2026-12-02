@@ -1,0 +1,24 @@
+--- a/src/mdxnt_drv_z80.s
++++ b/src/mdxnt_drv_z80.s
+@@ -1112,9 +1112,7 @@
+         jr      _sc_on_fdirty
+ _sc_lfo_step:
+         ; LFO_ON implies speed >= 1; this counter starts/reloads positive.
+-        ld      a, CH_LFO_S_CNT(ix)
+-        dec     a
+-        ld      CH_LFO_S_CNT(ix), a
++        dec     CH_LFO_S_CNT(ix)
+         jr      nz, _sc_on_fdirty
+ _sc_lfo_s0:
+         ld      a, CH_LFO_SPEED(ix)
+@@ -1136,9 +1134,7 @@
+         ld      hl, #_sc_flags
+         set     3, (hl)
+         ; Normalized count >= 2; half-count and reload are both positive.
+-        ld      a, CH_LFO_C_CNT(ix)
+-        dec     a
+-        ld      CH_LFO_C_CNT(ix), a
++        dec     CH_LFO_C_CNT(ix)
+         jr      nz, _sc_on_fdirty
+ _sc_lfo_c0:
+         xor     a

@@ -139,54 +139,22 @@ _neg_hl:
         ld      h, a
         ret
 
-; Portable symmetric (int16_t)HL / 16 (nibble shift; preserves BC, IX)
+; Portable symmetric (int16_t)HL / 16 (preserves BC, IX).
+; Add 15 only for negative inputs, then arithmetic-shift four times.
 _div16_sym:
         bit     7, h
-        jr      nz, _d16_neg
-_d16_pos:
-        ld      a, l
-        and     #0xF0
-        ld      l, a
-        ld      a, h
-        and     #0x0F
-        or      l
-        rrca
-        rrca
-        rrca
-        rrca
-        ld      l, a
-        ld      a, h
-        rrca
-        rrca
-        rrca
-        rrca
-        and     #0x0F
-        ld      h, a
-        ret
-_d16_neg:
-        ; For negative x, symmetric x/16 == (x + 15) >> 4 (arithmetic right shift)
+        jr      z, _d16_shift
         ld      de, #15
         add     hl, de
-        bit     7, h
-        jr      z, _d16_pos
-        ld      a, l
-        and     #0xF0
-        ld      l, a
-        ld      a, h
-        and     #0x0F
-        or      l
-        rrca
-        rrca
-        rrca
-        rrca
-        ld      l, a
-        ld      a, h
-        rrca
-        rrca
-        rrca
-        rrca
-        or      #0xF0
-        ld      h, a
+_d16_shift:
+        sra     h
+        rr      l
+        sra     h
+        rr      l
+        sra     h
+        rr      l
+        sra     h
+        rr      l
         ret
 
 ; Clamp signed HL to [256, 2047]
@@ -1111,11 +1079,8 @@ _sc_lfo_active:
         ld      CH_LFO_D_CNT(ix), a
         jr      _sc_on_fdirty
 _sc_lfo_step:
-        ld      a, CH_LFO_S_CNT(ix)
-        or      a
-        jr      z, _sc_lfo_s0
-        dec     a
-        ld      CH_LFO_S_CNT(ix), a
+        ; LFO_ON implies speed >= 1; this counter starts/reloads positive.
+        dec     CH_LFO_S_CNT(ix)
         jr      nz, _sc_on_fdirty
 _sc_lfo_s0:
         ld      a, CH_LFO_SPEED(ix)
@@ -1136,11 +1101,8 @@ _sc_lfo_cur_st:
         ld      CH_LFO_CUR+1(ix), h
         ld      hl, #_sc_flags
         set     3, (hl)
-        ld      a, CH_LFO_C_CNT(ix)
-        or      a
-        jr      z, _sc_lfo_c0
-        dec     a
-        ld      CH_LFO_C_CNT(ix), a
+        ; Normalized count >= 2; half-count and reload are both positive.
+        dec     CH_LFO_C_CNT(ix)
         jr      nz, _sc_on_fdirty
 _sc_lfo_c0:
         xor     a

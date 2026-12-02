@@ -1,0 +1,69 @@
+--- a/src/mdxnt_drv_z80.s
++++ b/src/mdxnt_drv_z80.s
+@@ -139,54 +139,22 @@
+         ld      h, a
+         ret
+
+-; Portable symmetric (int16_t)HL / 16 (nibble shift; preserves BC, IX)
++; Portable symmetric (int16_t)HL / 16 (preserves BC, IX).
++; Add 15 only for negative inputs, then arithmetic-shift four times.
+ _div16_sym:
+         bit     7, h
+-        jr      nz, _d16_neg
+-_d16_pos:
+-        ld      a, l
+-        and     #0xF0
+-        ld      l, a
+-        ld      a, h
+-        and     #0x0F
+-        or      l
+-        rrca
+-        rrca
+-        rrca
+-        rrca
+-        ld      l, a
+-        ld      a, h
+-        rrca
+-        rrca
+-        rrca
+-        rrca
+-        and     #0x0F
+-        ld      h, a
+-        ret
+-_d16_neg:
+-        ; For negative x, symmetric x/16 == (x + 15) >> 4 (arithmetic right shift)
++        jr      z, _d16_shift
+         ld      de, #15
+         add     hl, de
+-        bit     7, h
+-        jr      z, _d16_pos
+-        ld      a, l
+-        and     #0xF0
+-        ld      l, a
+-        ld      a, h
+-        and     #0x0F
+-        or      l
+-        rrca
+-        rrca
+-        rrca
+-        rrca
+-        ld      l, a
+-        ld      a, h
+-        rrca
+-        rrca
+-        rrca
+-        rrca
+-        or      #0xF0
+-        ld      h, a
++_d16_shift:
++        sra     h
++        rr      l
++        sra     h
++        rr      l
++        sra     h
++        rr      l
++        sra     h
++        rr      l
+         ret
+
+ ; Clamp signed HL to [256, 2047]

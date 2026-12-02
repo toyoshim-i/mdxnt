@@ -1,0 +1,1026 @@
+{
+  "commit": "25d82bd16d63f3fdcf05cc4f2a2d41804e7d040a",
+  "model": "QUASI88 Z80, no memory WAIT, OPN status always ready; includes Timer-B ack and real PC88 HAL; excludes outer IRQ entry/exit",
+  "core_sha256": "4de0513ef6be760a9371929dc8d2215ba29799bcb59125743ea6ec652c6f12db",
+  "sizes": {
+    "driver": {
+      "_CODE": 4028,
+      "_DATA": 434,
+      "_INITIALIZED": 5,
+      "_INITIALIZER": 5
+    },
+    "hal": {
+      "_CODE": 105
+    }
+  },
+  "cases": {
+    "idle": {
+      "ticks": 256,
+      "first_t": 806,
+      "min_t": 806,
+      "median_t": 806.0,
+      "mean_t": 806,
+      "p95_t": 806,
+      "max_t": 806,
+      "max_tick": 0,
+      "mean_writes": 1,
+      "max_writes": 1,
+      "post_first_groups_t": {
+        "envelope_step": 0.0,
+        "volume_sync": 0.0,
+        "ongoing_sequence": 0.0,
+        "decode_note_commands": 0.0,
+        "isr_loop": 688.0,
+        "hal_write_ack": 118.0
+      },
+      "post_first_unchanged_ssg_low_writes": 0,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 806,
+      "post_first_mean_t": 806,
+      "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hold_mean_t": null,
+      "top_instructions": [
+        {
+          "t": 14592,
+          "pc": "0xde3",
+          "line": 1939,
+          "source": "ld      a, CH_ACTIVE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 14592,
+          "pc": "0xdc1",
+          "line": 1917,
+          "source": "ld      a, CH_ACTIVE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 11520,
+          "pc": "0xe03",
+          "line": 1959,
+          "source": "add     ix, de",
+          "file": "driver"
+        },
+        {
+          "t": 11520,
+          "pc": "0xdd1",
+          "line": 1926,
+          "source": "add     ix, de",
+          "file": "driver"
+        },
+        {
+          "t": 9216,
+          "pc": "0xde7",
+          "line": 1941,
+          "source": "jr      z, _ti_ssg_nxt",
+          "file": "driver"
+        },
+        {
+          "t": 9216,
+          "pc": "0xdc5",
+          "line": 1919,
+          "source": "jr      z, _ti_fm_nxt",
+          "file": "driver"
+        },
+        {
+          "t": 7936,
+          "pc": "0xe09",
+          "line": 1963,
+          "source": "jr      c, _ti_ssg_lp",
+          "file": "driver"
+        },
+        {
+          "t": 7936,
+          "pc": "0xdd7",
+          "line": 1930,
+          "source": "jr      c, _ti_fm_lp",
+          "file": "driver"
+        },
+        {
+          "t": 7680,
+          "pc": "0xe00",
+          "line": 1958,
+          "source": "ld      de, #CH_SIZE",
+          "file": "driver"
+        },
+        {
+          "t": 7680,
+          "pc": "0xdce",
+          "line": 1925,
+          "source": "ld      de, #CH_SIZE",
+          "file": "driver"
+        },
+        {
+          "t": 5376,
+          "pc": "0xe07",
+          "line": 1962,
+          "source": "cp      #3",
+          "file": "driver"
+        },
+        {
+          "t": 5376,
+          "pc": "0xdd5",
+          "line": 1929,
+          "source": "cp      #3",
+          "file": "driver"
+        }
+      ]
+    },
+    "hold_env0": {
+      "ticks": 256,
+      "first_t": 49188,
+      "min_t": 3635,
+      "median_t": 3635.0,
+      "mean_t": 3812.96,
+      "p95_t": 3635,
+      "max_t": 49188,
+      "max_tick": 0,
+      "mean_writes": 1.4,
+      "max_writes": 103,
+      "post_first_groups_t": {
+        "envelope_step": 564.0,
+        "volume_sync": 0.0,
+        "ongoing_sequence": 1944.02,
+        "decode_note_commands": 0.0,
+        "isr_loop": 1009.0,
+        "hal_write_ack": 118.0
+      },
+      "post_first_unchanged_ssg_low_writes": 0,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 3641,
+      "post_first_mean_t": 3635.02,
+      "input_sha256": "d24cd6992098059d4f9bfc1d89e1c83183ffd840f05c04c3a083cf2ecf680790",
+      "hold_mean_t": 3635.02,
+      "top_instructions": [
+        {
+          "t": 29184,
+          "pc": "0x762",
+          "line": 1053,
+          "source": "ld      a, CH_WAIT+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x84b",
+          "line": 1173,
+          "source": "ld      a, CH_GATE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7b5",
+          "line": 1098,
+          "source": "ld      a, CH_LFO_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x78b",
+          "line": 1076,
+          "source": "ld      d, CH_SWEEP+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x788",
+          "line": 1075,
+          "source": "ld      e, CH_SWEEP(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x781",
+          "line": 1070,
+          "source": "ld      a, CH_KEY_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x768",
+          "line": 1056,
+          "source": "ld      a, CH_WAIT(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 28956,
+          "pc": "0x771",
+          "line": 1060,
+          "source": "ld      CH_WAIT(ix), a",
+          "file": "driver"
+        },
+        {
+          "t": 19968,
+          "pc": "0x75f",
+          "line": 1050,
+          "source": "ld      (_sc_hw), a",
+          "file": "driver"
+        },
+        {
+          "t": 19968,
+          "pc": "0x75b",
+          "line": 1048,
+          "source": "ld      (_sc_flags), a",
+          "file": "driver"
+        },
+        {
+          "t": 19890,
+          "pc": "0x875",
+          "line": 1193,
+          "source": "ld      a, (_sc_flags)",
+          "file": "driver"
+        },
+        {
+          "t": 18360,
+          "pc": "0x84f",
+          "line": 1175,
+          "source": "jr      z, _sc_on_env",
+          "file": "driver"
+        }
+      ]
+    },
+    "hold_env2": {
+      "ticks": 256,
+      "first_t": 49308,
+      "min_t": 3719,
+      "median_t": 3872.0,
+      "mean_t": 4055.77,
+      "p95_t": 4667,
+      "max_t": 49308,
+      "max_tick": 0,
+      "mean_writes": 1.54,
+      "max_writes": 103,
+      "post_first_groups_t": {
+        "envelope_step": 739.84,
+        "volume_sync": 22.06,
+        "ongoing_sequence": 1944.02,
+        "decode_note_commands": 0.0,
+        "isr_loop": 1009.0,
+        "hal_write_ack": 130.99
+      },
+      "post_first_unchanged_ssg_low_writes": 0,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 5417,
+      "post_first_mean_t": 3878.31,
+      "input_sha256": "f14a3ed51e9c4e22c19ee15cdb94220471ce199304bd36b72a78de0abbe3bc0e",
+      "hold_mean_t": 3878.31,
+      "top_instructions": [
+        {
+          "t": 29184,
+          "pc": "0x762",
+          "line": 1053,
+          "source": "ld      a, CH_WAIT+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x84b",
+          "line": 1173,
+          "source": "ld      a, CH_GATE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7b5",
+          "line": 1098,
+          "source": "ld      a, CH_LFO_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x78b",
+          "line": 1076,
+          "source": "ld      d, CH_SWEEP+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x788",
+          "line": 1075,
+          "source": "ld      e, CH_SWEEP(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x781",
+          "line": 1070,
+          "source": "ld      a, CH_KEY_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x768",
+          "line": 1056,
+          "source": "ld      a, CH_WAIT(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 28956,
+          "pc": "0x771",
+          "line": 1060,
+          "source": "ld      CH_WAIT(ix), a",
+          "file": "driver"
+        },
+        {
+          "t": 19968,
+          "pc": "0x75f",
+          "line": 1050,
+          "source": "ld      (_sc_hw), a",
+          "file": "driver"
+        },
+        {
+          "t": 19968,
+          "pc": "0x75b",
+          "line": 1048,
+          "source": "ld      (_sc_flags), a",
+          "file": "driver"
+        },
+        {
+          "t": 19890,
+          "pc": "0x875",
+          "line": 1193,
+          "source": "ld      a, (_sc_flags)",
+          "file": "driver"
+        },
+        {
+          "t": 18360,
+          "pc": "0x84f",
+          "line": 1175,
+          "source": "jr      z, _sc_on_env",
+          "file": "driver"
+        }
+      ]
+    },
+    "lfo_all": {
+      "ticks": 256,
+      "first_t": 58092,
+      "min_t": 10181,
+      "median_t": 10304.0,
+      "mean_t": 10529.8,
+      "p95_t": 10760,
+      "max_t": 58092,
+      "max_tick": 0,
+      "mean_writes": 10.36,
+      "max_writes": 103,
+      "post_first_groups_t": {
+        "envelope_step": 564.0,
+        "volume_sync": 0.0,
+        "ongoing_sequence": 5329.98,
+        "decode_note_commands": 0.0,
+        "isr_loop": 1009.0,
+        "hal_write_ack": 946.0
+      },
+      "post_first_unchanged_ssg_low_writes": 0,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 10760,
+      "post_first_mean_t": 10343.28,
+      "input_sha256": "b4cb2b894c9bf06cc39df216c0047b73224f5fcd58990b36f16cecafb6719721",
+      "hold_mean_t": 10343.28,
+      "top_instructions": [
+        {
+          "t": 39372,
+          "pc": "0x323",
+          "line": 323,
+          "source": "call    _mdxnt_opn_write",
+          "file": "driver"
+        },
+        {
+          "t": 31836,
+          "pc": "0x10cb",
+          "line": 30,
+          "source": "jr      .+2             ; 12T",
+          "file": "hal"
+        },
+        {
+          "t": 30600,
+          "pc": "0x7ee",
+          "line": 1127,
+          "source": "bit     7, CH_LFO_DIR(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29184,
+          "pc": "0x762",
+          "line": 1053,
+          "source": "ld      a, CH_WAIT+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29183,
+          "pc": "0x10ce",
+          "line": 32,
+          "source": "out     (0x45), a",
+          "file": "hal"
+        },
+        {
+          "t": 29183,
+          "pc": "0x10c8",
+          "line": 27,
+          "source": "out     (0x44), a",
+          "file": "hal"
+        },
+        {
+          "t": 29183,
+          "pc": "0x10bf",
+          "line": 21,
+          "source": "in      a, (0x44)",
+          "file": "hal"
+        },
+        {
+          "t": 29070,
+          "pc": "0x84b",
+          "line": 1173,
+          "source": "ld      a, CH_GATE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x80c",
+          "line": 1143,
+          "source": "ld      CH_LFO_C_CNT(ix), a",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x805",
+          "line": 1139,
+          "source": "ld      a, CH_LFO_C_CNT(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7fd",
+          "line": 1136,
+          "source": "ld      CH_LFO_CUR+1(ix), h",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7fa",
+          "line": 1135,
+          "source": "ld      CH_LFO_CUR(ix), l",
+          "file": "driver"
+        }
+      ]
+    },
+    "lfo_fractional": {
+      "ticks": 256,
+      "first_t": 58092,
+      "min_t": 10181,
+      "median_t": 10319.0,
+      "mean_t": 10535.43,
+      "p95_t": 10775,
+      "max_t": 58092,
+      "max_tick": 0,
+      "mean_writes": 10.36,
+      "max_writes": 103,
+      "post_first_groups_t": {
+        "envelope_step": 564.0,
+        "volume_sync": 0.0,
+        "ongoing_sequence": 5329.98,
+        "decode_note_commands": 0.0,
+        "isr_loop": 1009.0,
+        "hal_write_ack": 946.0
+      },
+      "post_first_unchanged_ssg_low_writes": 3,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 10775,
+      "post_first_mean_t": 10348.93,
+      "input_sha256": "88da69f30f03b096b6e0a3a1efdb482afd53dbeebd61f342b3af0406a171e184",
+      "hold_mean_t": 10348.93,
+      "top_instructions": [
+        {
+          "t": 39372,
+          "pc": "0x323",
+          "line": 323,
+          "source": "call    _mdxnt_opn_write",
+          "file": "driver"
+        },
+        {
+          "t": 31836,
+          "pc": "0x10cb",
+          "line": 30,
+          "source": "jr      .+2             ; 12T",
+          "file": "hal"
+        },
+        {
+          "t": 30600,
+          "pc": "0x7ee",
+          "line": 1127,
+          "source": "bit     7, CH_LFO_DIR(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29184,
+          "pc": "0x762",
+          "line": 1053,
+          "source": "ld      a, CH_WAIT+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29183,
+          "pc": "0x10ce",
+          "line": 32,
+          "source": "out     (0x45), a",
+          "file": "hal"
+        },
+        {
+          "t": 29183,
+          "pc": "0x10c8",
+          "line": 27,
+          "source": "out     (0x44), a",
+          "file": "hal"
+        },
+        {
+          "t": 29183,
+          "pc": "0x10bf",
+          "line": 21,
+          "source": "in      a, (0x44)",
+          "file": "hal"
+        },
+        {
+          "t": 29070,
+          "pc": "0x84b",
+          "line": 1173,
+          "source": "ld      a, CH_GATE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x80c",
+          "line": 1143,
+          "source": "ld      CH_LFO_C_CNT(ix), a",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x805",
+          "line": 1139,
+          "source": "ld      a, CH_LFO_C_CNT(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7fd",
+          "line": 1136,
+          "source": "ld      CH_LFO_CUR+1(ix), h",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7fa",
+          "line": 1135,
+          "source": "ld      CH_LFO_CUR(ix), l",
+          "file": "driver"
+        }
+      ]
+    },
+    "sweep_all": {
+      "ticks": 256,
+      "first_t": 52608,
+      "min_t": 8537,
+      "median_t": 8537.0,
+      "mean_t": 8711.13,
+      "p95_t": 8537,
+      "max_t": 52608,
+      "max_tick": 0,
+      "mean_writes": 10.38,
+      "max_writes": 103,
+      "post_first_groups_t": {
+        "envelope_step": 564.0,
+        "volume_sync": 0.0,
+        "ongoing_sequence": 3867.02,
+        "decode_note_commands": 0.0,
+        "isr_loop": 1009.0,
+        "hal_write_ack": 947.08
+      },
+      "post_first_unchanged_ssg_low_writes": 0,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 8704,
+      "post_first_mean_t": 8538.99,
+      "input_sha256": "fa0d9a9ed6354be58f939ca907aba942fc6539347a9786bdb5183e9eea2c8640",
+      "hold_mean_t": 8538.99,
+      "top_instructions": [
+        {
+          "t": 39423,
+          "pc": "0x323",
+          "line": 323,
+          "source": "call    _mdxnt_opn_write",
+          "file": "driver"
+        },
+        {
+          "t": 31872,
+          "pc": "0x10cb",
+          "line": 30,
+          "source": "jr      .+2             ; 12T",
+          "file": "hal"
+        },
+        {
+          "t": 29216,
+          "pc": "0x10ce",
+          "line": 32,
+          "source": "out     (0x45), a",
+          "file": "hal"
+        },
+        {
+          "t": 29216,
+          "pc": "0x10c8",
+          "line": 27,
+          "source": "out     (0x44), a",
+          "file": "hal"
+        },
+        {
+          "t": 29216,
+          "pc": "0x10bf",
+          "line": 21,
+          "source": "in      a, (0x44)",
+          "file": "hal"
+        },
+        {
+          "t": 29184,
+          "pc": "0x762",
+          "line": 1053,
+          "source": "ld      a, CH_WAIT+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x84b",
+          "line": 1173,
+          "source": "ld      a, CH_GATE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7be",
+          "line": 1103,
+          "source": "ld      a, CH_LFO_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7ab",
+          "line": 1092,
+          "source": "ld      CH_CUR_FREQ+1(ix), h",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x7a8",
+          "line": 1091,
+          "source": "ld      CH_CUR_FREQ(ix), l",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x795",
+          "line": 1081,
+          "source": "ld      h, CH_CUR_FREQ+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 29070,
+          "pc": "0x792",
+          "line": 1080,
+          "source": "ld      l, CH_CUR_FREQ(ix)",
+          "file": "driver"
+        }
+      ]
+    },
+    "notes_16ticks": {
+      "ticks": 1024,
+      "first_t": 49308,
+      "min_t": 3752,
+      "median_t": 4269.5,
+      "mean_t": 5301.22,
+      "p95_t": 17406,
+      "max_t": 49308,
+      "max_tick": 0,
+      "mean_writes": 3.33,
+      "max_writes": 103,
+      "post_first_groups_t": {
+        "envelope_step": 785.45,
+        "volume_sync": 167.98,
+        "ongoing_sequence": 1859.75,
+        "decode_note_commands": 551.36,
+        "isr_loop": 1009.0,
+        "hal_write_ack": 323.58
+      },
+      "post_first_unchanged_ssg_low_writes": 0.185,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 17406,
+      "post_first_mean_t": 5258.2,
+      "input_sha256": "353601b25d5210704a3ecb3071cb614368434f9ce59e257153fe0e75742da6ae",
+      "hold_mean_t": null,
+      "top_instructions": [
+        {
+          "t": 116736,
+          "pc": "0x768",
+          "line": 1056,
+          "source": "ld      a, CH_WAIT(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 116736,
+          "pc": "0x762",
+          "line": 1053,
+          "source": "ld      a, CH_WAIT+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 109440,
+          "pc": "0x84b",
+          "line": 1173,
+          "source": "ld      a, CH_GATE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 109440,
+          "pc": "0x7b5",
+          "line": 1098,
+          "source": "ld      a, CH_LFO_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 109440,
+          "pc": "0x78b",
+          "line": 1076,
+          "source": "ld      d, CH_SWEEP+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 109440,
+          "pc": "0x788",
+          "line": 1075,
+          "source": "ld      e, CH_SWEEP(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 109440,
+          "pc": "0x781",
+          "line": 1070,
+          "source": "ld      a, CH_KEY_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 109440,
+          "pc": "0x771",
+          "line": 1060,
+          "source": "ld      CH_WAIT(ix), a",
+          "file": "driver"
+        },
+        {
+          "t": 79872,
+          "pc": "0x75f",
+          "line": 1050,
+          "source": "ld      (_sc_hw), a",
+          "file": "driver"
+        },
+        {
+          "t": 79872,
+          "pc": "0x75b",
+          "line": 1048,
+          "source": "ld      (_sc_flags), a",
+          "file": "driver"
+        },
+        {
+          "t": 74880,
+          "pc": "0x875",
+          "line": 1193,
+          "source": "ld      a, (_sc_flags)",
+          "file": "driver"
+        },
+        {
+          "t": 69120,
+          "pc": "0x84f",
+          "line": 1175,
+          "source": "jr      z, _sc_on_env",
+          "file": "driver"
+        }
+      ]
+    },
+    "se_blip": {
+      "ticks": 512,
+      "first_t": 57392,
+      "min_t": 3719,
+      "median_t": 5879.0,
+      "mean_t": 6318.14,
+      "p95_t": 10883,
+      "max_t": 57392,
+      "max_tick": 0,
+      "mean_writes": 2.06,
+      "max_writes": 103,
+      "post_first_groups_t": {
+        "envelope_step": 1094.4,
+        "volume_sync": 90.66,
+        "ongoing_sequence": 2387.72,
+        "decode_note_commands": 367.73,
+        "isr_loop": 1401.13,
+        "hal_write_ack": 197.58
+      },
+      "post_first_unchanged_ssg_low_writes": 0.17,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 25490,
+      "post_first_mean_t": 6218.19,
+      "input_sha256": "f14a3ed51e9c4e22c19ee15cdb94220471ce199304bd36b72a78de0abbe3bc0e",
+      "hold_mean_t": null,
+      "top_instructions": [
+        {
+          "t": 72960,
+          "pc": "0x762",
+          "line": 1053,
+          "source": "ld      a, CH_WAIT+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 72732,
+          "pc": "0x768",
+          "line": 1056,
+          "source": "ld      a, CH_WAIT(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 70908,
+          "pc": "0x84b",
+          "line": 1173,
+          "source": "ld      a, CH_GATE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 70908,
+          "pc": "0x7b5",
+          "line": 1098,
+          "source": "ld      a, CH_LFO_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 70908,
+          "pc": "0x78b",
+          "line": 1076,
+          "source": "ld      d, CH_SWEEP+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 70908,
+          "pc": "0x788",
+          "line": 1075,
+          "source": "ld      e, CH_SWEEP(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 70908,
+          "pc": "0x781",
+          "line": 1070,
+          "source": "ld      a, CH_KEY_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 70680,
+          "pc": "0x771",
+          "line": 1060,
+          "source": "ld      CH_WAIT(ix), a",
+          "file": "driver"
+        },
+        {
+          "t": 49920,
+          "pc": "0x75f",
+          "line": 1050,
+          "source": "ld      (_sc_hw), a",
+          "file": "driver"
+        },
+        {
+          "t": 49920,
+          "pc": "0x75b",
+          "line": 1048,
+          "source": "ld      (_sc_flags), a",
+          "file": "driver"
+        },
+        {
+          "t": 48516,
+          "pc": "0x875",
+          "line": 1193,
+          "source": "ld      a, (_sc_flags)",
+          "file": "driver"
+        },
+        {
+          "t": 44784,
+          "pc": "0x84f",
+          "line": 1175,
+          "source": "jr      z, _sc_on_env",
+          "file": "driver"
+        }
+      ]
+    },
+    "demo": {
+      "ticks": 4096,
+      "first_t": 56777,
+      "min_t": 3130,
+      "median_t": 4643.0,
+      "mean_t": 5105.16,
+      "p95_t": 7248,
+      "max_t": 56777,
+      "max_tick": 0,
+      "mean_writes": 2.94,
+      "max_writes": 104,
+      "post_first_groups_t": {
+        "envelope_step": 687.7,
+        "volume_sync": 102.35,
+        "ongoing_sequence": 2145.94,
+        "decode_note_commands": 420.2,
+        "isr_loop": 1009.0,
+        "hal_write_ack": 293.89
+      },
+      "post_first_unchanged_ssg_low_writes": 0.026,
+      "parity": "exact ordered write trace and all 256 final registers after every tick",
+      "post_first_max_t": 30287,
+      "post_first_mean_t": 5092.54,
+      "input_sha256": "247818743dd345f15752042bb5e39f0344652c2f58eb718460fb20a24dff6a07",
+      "hold_mean_t": null,
+      "top_instructions": [
+        {
+          "t": 466944,
+          "pc": "0x768",
+          "line": 1056,
+          "source": "ld      a, CH_WAIT(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 466944,
+          "pc": "0x762",
+          "line": 1053,
+          "source": "ld      a, CH_WAIT+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 448932,
+          "pc": "0x781",
+          "line": 1070,
+          "source": "ld      a, CH_KEY_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 448932,
+          "pc": "0x771",
+          "line": 1060,
+          "source": "ld      CH_WAIT(ix), a",
+          "file": "driver"
+        },
+        {
+          "t": 366415,
+          "pc": "0x84b",
+          "line": 1173,
+          "source": "ld      a, CH_GATE(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 366415,
+          "pc": "0x7b5",
+          "line": 1098,
+          "source": "ld      a, CH_LFO_ON(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 366415,
+          "pc": "0x78b",
+          "line": 1076,
+          "source": "ld      d, CH_SWEEP+1(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 366415,
+          "pc": "0x788",
+          "line": 1075,
+          "source": "ld      e, CH_SWEEP(ix)",
+          "file": "driver"
+        },
+        {
+          "t": 319488,
+          "pc": "0x75f",
+          "line": 1050,
+          "source": "ld      (_sc_hw), a",
+          "file": "driver"
+        },
+        {
+          "t": 319488,
+          "pc": "0x75b",
+          "line": 1048,
+          "source": "ld      (_sc_flags), a",
+          "file": "driver"
+        },
+        {
+          "t": 303342,
+          "pc": "0x875",
+          "line": 1193,
+          "source": "ld      a, (_sc_flags)",
+          "file": "driver"
+        },
+        {
+          "t": 289408,
+          "pc": "0x852",
+          "line": 1177,
+          "source": "ld      CH_GATE(ix), a",
+          "file": "driver"
+        }
+      ]
+    }
+  }
+}
