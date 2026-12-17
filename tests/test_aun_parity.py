@@ -332,11 +332,22 @@ fn on_sound_irq() {
 pub fn main() {
     mdxnt_init();
     mdxnt_play_bgm(&MINI_SONG);
+    mdxnt_play_se(&MINI_SONG);
+    let _a: u8 = mdxnt_bgm_active() ^ mdxnt_se_busy();
     mdxnt_ssg_blip(0u8, 300u16, 12u8, 2u8);
+    mdxnt_stop_se();
     mdxnt_stop_bgm();
     mdxnt_shutdown();
 }
 """)
+    # Verify both debug (non-inlined re-entrancy checks) and release standalone builds
+    run_cmd([
+        aun_bin, "build", "--format", "bin",
+        "-o", BUILD / "out_z80_pc88_debug",
+        pc88_app,
+        ROOT / "src" / "mdxnt_drv.aun",
+        ROOT / "hal" / "pc88_sr" / "mdxnt_hal_pc88.aun",
+    ])
     run_cmd([
         aun_bin, "build", "--release", "--format", "bin",
         "-o", BUILD / "out_z80_pc88",
@@ -344,7 +355,7 @@ pub fn main() {
         ROOT / "src" / "mdxnt_drv.aun",
         ROOT / "hal" / "pc88_sr" / "mdxnt_hal_pc88.aun",
     ])
-    print("[PASS] Z80 PC-8801mkIISR standalone build (src/mdxnt_drv.aun + hal/pc88_sr/mdxnt_hal_pc88.aun, no SDCC)")
+    print("[PASS] Z80 PC-8801mkIISR standalone build (debug + release, no SDCC)")
 
     # 2. Additional multi-target builds (ARM Cortex-M33, AArch64, MOS 6502, Motorola 68000)
     mock_hal_common = """\

@@ -135,6 +135,7 @@ static mut S_SE_ACTIVE: bool = false;
 // --------------------------------------------------------------------------
 // Target-Independent Little-Endian Stream Helpers
 // --------------------------------------------------------------------------
+#[reentrant]
 fn read_u16_le(data: &const [u8], off: u16) -> u16 {
     let lo: u16 = data[off] as u16;
     let hi: u16 = data[off +% 1u16] as u16;
