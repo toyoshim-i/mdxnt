@@ -1,0 +1,85 @@
+// ============================================================================
+// PC-8801mkIISR YM2203 OPN Hardware Layer for MDX-OPN Driver — Pure Aun
+//
+// SDCC-free Z80 HAL designed to compile directly with `src/mdxnt_drv.aun` in
+// the same Aun compilation unit (WPO-ABI, zero bridge overhead).
+//
+// Port map (PC-8801mkIISR):
+//   0x44: YM2203 status (read, bit 7 = busy) / address register (write)
+//   0x45: YM2203 data register (write)
+//   0x32: System control (bit 7 = 0 unmasks onboard OPN IRQ)
+//   0xE4: Interrupt priority level (0x05 enables INT 1 VSYNC + INT 4 SOUND)
+//
+// Hook `mdxnt_pc88_sound_isr()` from your target's IM 2 INT 4 (`Sound`) ISR.
+// ============================================================================
+
+pub(crate) static mut MDXNT_PC88_IRQ_LEVEL: u8 = 0x02u8;
+pub(crate) static mut MDXNT_PC88_P32_SHADOW: u8 = 0x80u8;
+pub(crate) static mut MDXNT_PC88_IRQ_ARMED: bool = false;
+
+#[reentrant]
+pub(crate) fn mdxnt_opn_write(reg: u8, val: u8) {
+    // Poll YM2203 busy flag (Port 0x44 bit 7) with bounded timeout
+    for _i in 0u8..16u8 {
+        if (io_in(0x44u8) & 0x80u8) == 0u8 {
+            break;
+        }
+    }
+    io_out(0x44u8, reg);
+    // YM2203 address-to-data settle delay (>= 17 T-states @ 3.9936 MHz;
+    // 5x NOP = 20T plus OUT/OUT strobe overhead >= 26T)
+    asm!("nop\nnop\nnop\nnop\nnop");
+    io_out(0x45u8, val);
+}
+
+pub(crate) fn mdxnt_hw_ack_timer_b() {
+    // Reset Timer-B flag (bit 5) + Enable (bit 3) + Load (bit 1)
+    mdxnt_opn_write(0x27u8, 0x3Au8);
+}
+
+pub(crate) fn mdxnt_hw_enable_irq(init_tb: u8) {
+    asm!("di");
+    MDXNT_PC88_IRQ_ARMED = true;
+    // Unmask onboard OPN IRQ (Port 0x32 bit 7 = 0), preserving bits 0..6
+    let p32: u8 = MDXNT_PC88_P32_SHADOW & 0x7Fu8;
+    MDXNT_PC88_P32_SHADOW = p32;
+    io_out(0x32u8, p32);
+    // Set Timer-B period and start Timer-B with IRQ enabled
+    mdxnt_opn_write(0x26u8, init_tb);
+    mdxnt_opn_write(0x27u8, 0x3Au8);
+    // Raise PC-88 IRQ priority level to 5 (enables INT 1 VSYNC + INT 4 SOUND)
+    MDXNT_PC88_IRQ_LEVEL = 0x05u8;
+    io_out(0xE4u8, 0x05u8);
+    asm!("ei");
+}
+
+pub(crate) fn mdxnt_hw_disable_irq() {
+    asm!("di");
+    // Stop Timer-B
+    mdxnt_opn_write(0x27u8, 0x30u8);
+    MDXNT_PC88_IRQ_ARMED = false;
+    // Mask OPN IRQ (Port 0x32 bit 7 = 1) preserving bits 0..6
+    let p32: u8 = MDXNT_PC88_P32_SHADOW | 0x80u8;
+    MDXNT_PC88_P32_SHADOW = p32;
+    io_out(0x32u8, p32);
+    // Restore VSYNC-only IRQ priority level
+    MDXNT_PC88_IRQ_LEVEL = 0x02u8;
+    io_out(0xE4u8, 0x02u8);
+    asm!("ei");
+}
+
+#[inline(always)]
+pub(crate) fn mdxnt_enter_crit() {
+    asm!("di");
+}
+
+#[inline(always)]
+pub(crate) fn mdxnt_leave_crit() {
+    asm!("ei");
+}
+
+pub(crate) fn mdxnt_pc88_sound_isr() {
+    if MDXNT_PC88_IRQ_ARMED {
+        mdxnt_tick_isr();
+    }
+}

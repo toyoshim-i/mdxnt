@@ -1,12 +1,13 @@
 CC      ?= gcc
 PYTHON  ?= python3
+AUN     ?= third_party/aun/target/release/aun
 CFLAGS  ?= -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Iinclude
 
-.PHONY: all test test-compiler test-driver test-rust wasm vscode tools check-z80 clean
+.PHONY: all test test-compiler test-driver test-rust test-aun aun-cli wasm vscode tools check-z80 clean
 
 all: test
 
-test: test-compiler test-driver test-rust
+test: test-compiler test-driver test-rust test-aun
 
 test-compiler:
 	$(PYTHON) tests/test_compiler.py
@@ -18,6 +19,14 @@ test-driver:
 
 test-rust:
 	cargo test --manifest-path tools/mdxnt-rs/Cargo.toml
+
+aun-cli:
+	cargo build --release --manifest-path third_party/aun/Cargo.toml -p aun-cli
+
+test-aun:
+	@test -x "$(AUN)" || $(MAKE) aun-cli
+	$(AUN) test src/mdxnt_drv.aun tests/test_driver_aun.aun
+	$(PYTHON) tests/test_aun_parity.py
 
 wasm:
 	$(MAKE) -C tools/mdxnt-wasm wasm

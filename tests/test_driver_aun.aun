@@ -1,0 +1,261 @@
+// ============================================================================
+// Host unit tests for `src/mdxnt_drv.aun` (runs via `aun test`)
+// ============================================================================
+
+static mut S_REGS: [u8; 256];
+static mut S_LAST_TB: u8 = 0u8;
+static mut S_IRQ_ENABLED: bool = false;
+static mut S_ACK_COUNT: u16 = 0u16;
+static mut S_WRITE_COUNT: u16 = 0u16;
+
+pub fn mdxnt_opn_write(reg: u8, val: u8) {
+    S_REGS[reg] = val;
+    S_WRITE_COUNT = S_WRITE_COUNT +% 1u16;
+}
+
+pub fn mdxnt_hw_enable_irq(init_tb: u8) {
+    S_LAST_TB = init_tb;
+    S_IRQ_ENABLED = true;
+}
+
+pub fn mdxnt_hw_disable_irq() {
+    S_IRQ_ENABLED = false;
+}
+
+pub fn mdxnt_hw_ack_timer_b() {
+    S_ACK_COUNT = S_ACK_COUNT +% 1u16;
+}
+
+pub fn mdxnt_enter_crit() {}
+pub fn mdxnt_leave_crit() {}
+
+fn reset_mock() {
+    for i in 0u16..256u16 {
+        S_REGS[i] = 0u8;
+    }
+    S_LAST_TB = 0u8;
+    S_IRQ_ENABLED = false;
+    S_ACK_COUNT = 0u16;
+    S_WRITE_COUNT = 0u16;
+}
+
+// Minimal MDXT song: 1 CON 4 voice (all base TL=0), ch A plays @0 v8 A4 (note 57 = o4 a)
+const SONG_FM_CON4: [u8; 55] = [
+    0x4Du8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
+    20u8, 0u8,             // voice_tbl_off = 20
+    46u8, 0u8,             // ch A off = 46
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    // Voice @0 (26 bytes): DT/ML, TL=0, KS/AR, DR, SR, SL/RR, FB/CON=0x04
+    1u8, 1u8, 1u8, 1u8,
+    0u8, 0u8, 0u8, 0u8,
+    31u8, 31u8, 31u8, 31u8,
+    0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8,
+    15u8, 15u8, 15u8, 15u8,
+    0x04u8, 0u8,
+    // Ch A stream: @0, v8 (FM_VOL_TL[8] = 16), note 57 (o4 a) for 16 ticks, end
+    0xFDu8, 0u8,
+    0xFBu8, 8u8,
+    0xB9u8, 15u8,          // 0x80 + 57 = 0xB9
+    0xF1u8, 0u8, 0u8,
+];
+
+// BGM on SSG ch.B (slot 4 / E): @0 v12 q4 o6 a (note 81) 8t -> v15 -> tie -> o6 a 8t
+const SONG_SSG_TIE_BGM: [u8; 36] = [
+    0x4Du8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
+    0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    20u8, 0u8,             // ch E (SSG ch.B = hw_ch 1)
+    0u8, 0u8,
+    // Ch E: @0, v12, q4, note 81 (o6 a, TP=71) 8t, v15, &, note 81 8t, end
+    0xFDu8, 0u8,
+    0xFBu8, 12u8,
+    0xF8u8, 4u8,
+    0xD1u8, 7u8,           // 0x80 + 81 = 0xD1
+    0xFBu8, 15u8,
+    0xF7u8,
+    0xD1u8, 7u8,
+    0xF1u8, 0u8, 0u8,
+];
+
+// Short 2-tick SE on SSG ch.B (ch E): @0 v10 o4 c (note 48, TP=477) 2t, end
+const SONG_SSG_SE: [u8; 29] = [
+    0x4Du8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
+    0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    20u8, 0u8,
+    0u8, 0u8,
+    0xFDu8, 0u8,
+    0xFBu8, 10u8,
+    0xB0u8, 1u8,           // 0x80 + 48 = 0xB0
+    0xF1u8, 0u8, 0u8,
+];
+
+// SSG ch.A song with detune, sweep, LFO, noise mixer, and repeat [ / ]2
+const SONG_FEATURES: [u8; 57] = [
+    0x4Du8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
+    0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    20u8, 0u8,             // ch D (SSG ch.A = hw_ch 0)
+    0u8, 0u8, 0u8, 0u8,
+    // @2 (decay env), v15, q8, P2 w10 (tone+noise), D+16, sweep+2, LFO(delay=1,speed=1,depth=16,count=4)
+    0xFDu8, 2u8,
+    0xFBu8, 15u8,
+    0xF8u8, 8u8,
+    0xEDu8, 2u8, 10u8,
+    0xF3u8, 16u8, 0u8,
+    0xF2u8, 2u8, 0u8,
+    0xEEu8, 1u8, 1u8, 16u8, 0u8, 4u8,
+    // Repeat x2: note 48 (4t), exit on last, note 50 (2t), loop back (-10 = 0xFFF6)
+    0xF6u8, 2u8, 0u8,
+    0xB0u8, 3u8,
+    0xF4u8, 5u8, 0u8,      // skip note 50 (2B) + 0xF5 (3B) = +5
+    0xB2u8, 1u8,
+    0xF5u8, 0xF6u8, 0xFFu8,
+    0xF1u8, 0u8, 0u8,
+];
+
+const BAD_SHORT: [u8; 4] = [0x4Du8, 0x44u8, 0x58u8, 0x54u8];
+const BAD_MAGIC: [u8; 20] = [
+    0x00u8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+];
+
+#[test]
+fn test_fm_con4_and_pitch() {
+    reset_mock();
+    mdxnt_init();
+    assert!(S_IRQ_ENABLED);
+    assert!(S_LAST_TB == 220u8);
+
+    mdxnt_play_bgm(&SONG_FM_CON4);
+    assert!(mdxnt_bgm_active() == 1u8);
+    mdxnt_tick_isr();
+
+    // CON 4 carriers are OP2 (0x48) and OP4 (0x4C); modulators OP1 (0x40) & OP3 (0x44) stay 0
+    assert!(S_REGS[0x40] == 0u8);
+    assert!(S_REGS[0x44] == 0u8);
+    assert!(S_REGS[0x48] == 16u8);
+    assert!(S_REGS[0x4C] == 16u8);
+
+    // A4 = Block 4, F_num = 1040 (0x410): reg 0xA4 = (4 << 3) | 4 = 0x24, reg 0xA0 = 0x10
+    assert!(S_REGS[0xA4] == 0x24u8);
+    assert!(S_REGS[0xA0] == 0x10u8);
+
+    mdxnt_shutdown();
+    assert!(!S_IRQ_ENABLED);
+    assert!(mdxnt_bgm_active() == 0u8);
+}
+
+#[test]
+fn test_ssg_tie_and_se_restore() {
+    reset_mock();
+    mdxnt_init();
+    mdxnt_play_bgm(&SONG_SSG_TIE_BGM);
+
+    // Tick 1: BGM starts o6 a -> rounded TP = (2269 + 16) >> 5 = 71, vol = 12
+    mdxnt_tick_isr();
+    let tp1: u16 = (S_REGS[2] as u16) | ((S_REGS[3] as u16) << 8u16);
+    assert!(tp1 == 71u16);
+    assert!(S_REGS[9] == 12u8);
+
+    // Tick 2..5: tie lookahead across v15 must keep note sustained (no gate-off at tick 4!)
+    mdxnt_tick_isr();
+    mdxnt_tick_isr();
+    mdxnt_tick_isr();
+    mdxnt_tick_isr();
+    assert!(S_REGS[9] == 12u8);
+
+    // Trigger SE on SSG ch.B: SE hijacks hw_ch 1 with TP=477, vol=10
+    mdxnt_play_se(&SONG_SSG_SE);
+    assert!(mdxnt_se_busy() == 1u8);
+    mdxnt_tick_isr(); // Tick 6: SE tick 1
+    let tp_se: u16 = (S_REGS[2] as u16) | ((S_REGS[3] as u16) << 8u16);
+    assert!(tp_se == 477u16);
+    assert!(S_REGS[9] == 10u8);
+
+    mdxnt_tick_isr(); // Tick 7: SE tick 2
+    mdxnt_tick_isr(); // Tick 8: SE ends -> BGM restores (TP=71, vol=12)
+    assert!(mdxnt_se_busy() == 0u8);
+    let tp_restored: u16 = (S_REGS[2] as u16) | ((S_REGS[3] as u16) << 8u16);
+    assert!(tp_restored == 71u16);
+    assert!(S_REGS[9] == 12u8);
+
+    mdxnt_tick_isr(); // Tick 9: BGM executes v15 & tied note -> vol updates immediately to 15
+    assert!(S_REGS[9] == 15u8);
+
+    mdxnt_shutdown();
+}
+
+#[test]
+fn test_ssg_blip_and_restore() {
+    reset_mock();
+    mdxnt_init();
+    mdxnt_play_bgm(&SONG_SSG_TIE_BGM);
+    mdxnt_tick_isr();
+    assert!(S_REGS[9] == 12u8);
+
+    // Blip on SSG ch.B (hw_ch 1): TP=300, vol=14, 2 ticks
+    mdxnt_ssg_blip(1u8, 300u16, 14u8, 2u8);
+    mdxnt_tick_isr();
+    let tp_blip: u16 = (S_REGS[2] as u16) | ((S_REGS[3] as u16) << 8u16);
+    assert!(tp_blip == 300u16);
+    assert!(S_REGS[9] == 14u8);
+
+    // Decay tick (ticks == 1 -> vol >> 1 = 7)
+    mdxnt_tick_isr();
+    assert!(S_REGS[9] == 7u8);
+
+    // Restore tick (ticks == 0 -> BGM restored)
+    mdxnt_tick_isr();
+    let tp_restored: u16 = (S_REGS[2] as u16) | ((S_REGS[3] as u16) << 8u16);
+    assert!(tp_restored == 71u16);
+    assert!(S_REGS[9] == 12u8);
+
+    mdxnt_shutdown();
+}
+
+#[test]
+fn test_lfo_sweep_detune_and_repeat() {
+    reset_mock();
+    mdxnt_init();
+    mdxnt_play_bgm(&SONG_FEATURES);
+
+    // Tick 1: note 48 (TP=477) - div16_sym(16)=1 => 476, noise freq 10, mixer enables tone+noise on ch A
+    mdxnt_tick_isr();
+    assert!(S_REGS[6] == 10u8);
+    assert!((S_REGS[7] & 0x09u8) == 0u8);
+    let tp0: u16 = (S_REGS[0] as u16) | ((S_REGS[1] as u16) << 8u16);
+    assert!(tp0 == 476u16);
+
+    // Tick 2: sweep (+2) -> cur_freq = 478, LFO delay 1->0
+    mdxnt_tick_isr();
+    let tp1: u16 = (S_REGS[0] as u16) | ((S_REGS[1] as u16) << 8u16);
+    assert!(tp1 == 478u16);
+
+    // Tick 3: sweep (+2 -> 480), LFO step (+16 -> div16=1 -> 480-1 = 479), env decay dr=2
+    mdxnt_tick_isr();
+    let tp2: u16 = (S_REGS[0] as u16) | ((S_REGS[1] as u16) << 8u16);
+    assert!(tp2 == 479u16);
+    assert!(S_REGS[8] == 14u8);
+
+    // Run remaining ticks until repeat exits cleanly (total: 4 + 2 + 4 = 10 ticks, stops on tick 11)
+    for _t in 0u8..8u8 {
+        mdxnt_tick_isr();
+    }
+    assert!(mdxnt_bgm_active() == 0u8);
+    mdxnt_shutdown();
+}
+
+#[test]
+fn test_invalid_mdxt_ignored() {
+    reset_mock();
+    mdxnt_init();
+    mdxnt_play_bgm(&BAD_SHORT);
+    assert!(mdxnt_bgm_active() == 0u8);
+    mdxnt_play_bgm(&BAD_MAGIC);
+    assert!(mdxnt_bgm_active() == 0u8);
+    mdxnt_play_se(&BAD_SHORT);
+    assert!(mdxnt_se_busy() == 0u8);
+    mdxnt_shutdown();
+}
