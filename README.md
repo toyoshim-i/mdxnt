@@ -14,7 +14,7 @@ Clean-room, MIT-licensed **MDX-compatible YM2203 (OPN: FM 3ch + SSG 3ch)** MML c
   - SDCC `--sdcccall 1` drop-in replacement for `src/mdxnt_drv.c` with bit-exact YM2203 OPN behavior.
 - **Multi-target pure Aun core & PC-8801mkIISR Aun HAL** (`src/mdxnt_drv.aun`, `hal/pc88_sr/mdxnt_hal_pc88.aun`):
   - Zero-`unsafe`, SDCC-free Aun driver using `&const [u8]` streams and same-unit `pub(crate)` HAL calls so WPO-ABI eliminates all C/ASM bridge overhead.
-  - Compiles standalone across Z80 (PC-8801mkIISR), WebAssembly (`wasm32` / `--context`), ARM Cortex-M33, AArch64, JieLi `pi32v2`, and MOS 6502 with bit-exact OPN output parity against `src/mdxnt_drv.c`.
+  - Compiles standalone across Z80 (PC-8801mkIISR), WebAssembly (`wasm32` / `--context`), ARM Cortex-M33, AArch64, JieLi `pi32v2`, MOS 6502, and Motorola 68000 with bit-exact OPN output parity against `src/mdxnt_drv.c`.
 - **Thin PC-8801mkIISR Z80 HAL** (`hal/pc88_sr/mdxnt_hal_pc88.s`, ~110 bytes):
   - YM2203 port `0x44`/`0x45` busy-polling, Timer-B IRQ (`INT 4`) ack/setup, and Port `0x32`/`0xE4` shadow preservation.
 - **MML Compilers & Language Server**:
@@ -32,7 +32,7 @@ git clone --recursive https://github.com/toyoshim-i/mdxnt.git
 # Run Python compiler + host mock-OPN driver + Rust compiler + Aun tests
 make test
 
-# Run Aun unit tests, C99/Wasm bit-exact parity, and multi-target builds (Z80/Wasm/ARM/AArch64/pi32v2/6502)
+# Run Aun unit tests, C99/Wasm bit-exact parity, and multi-target builds (Z80/Wasm/ARM/AArch64/pi32v2/6502/m68k)
 make test-aun
 
 # Build Rust CLI/LSP, Wasm OPN player (requires wasi-sdk), and VS Code extension

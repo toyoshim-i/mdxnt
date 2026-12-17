@@ -17,6 +17,7 @@
    - AArch64 (`aarch64`, `--format elf-s`)
    - MOS 6502 (`mos6502`)
    - JieLi pi32v2 (`pi32v2(r3)`)
+   - Motorola 68000 (`m68k`, big-endian)
 """
 
 import json
@@ -355,7 +356,73 @@ pub fn main() {
         ROOT / "src" / "mdxnt_drv.aun",
         ROOT / "hal" / "pc88_sr" / "mdxnt_hal_pc88.aun",
     ])
-    print("[PASS] Z80 PC-8801mkIISR standalone build (debug + release, no SDCC)")
+    manifest = json.loads((BUILD / "out_z80_pc88" / "pc88_standalone.manifest.json").read_text())
+    drv_clones = [
+        k for k in manifest.get("resident_symbol_sizes", {})
+        if "__isr_p" in k and k.startswith("mdxnt_drv__")
+    ]
+    assert not drv_clones, f"Unexpected driver ISR clones in pc88_standalone: {drv_clones}"
+    print(
+        f"[PASS] Z80 PC-8801mkIISR standalone build (debug + release, "
+        f"binary={manifest['binary_size']}B, driver __isr_p clones=0, no SDCC)"
+    )
+
+    # 1b. Z80 standalone build whose ISR root is an #[isr_entry] called via function pointer
+    #     (matching crt0's IM 2 INT 4 dispatcher in bbb88).
+    pc88_fnptr = BUILD / "pc88_fnptr_isr.aun"
+    pc88_fnptr.write_text("""\
+target pc88sr : z80 {
+    space MainRam   @ 0x0100..0xBFFF;
+    stack MainStack @ 0xBE00..0xBFFF;
+}
+
+const MINI_SONG: [u8; 29] = [
+    0x4Du8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
+    0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    20u8, 0u8,
+    0u8, 0u8, 0u8, 0u8,
+    0xFDu8, 0u8, 0xFBu8, 12u8, 0xB0u8, 7u8, 0xF1u8, 0u8, 0u8,
+];
+
+type IsrFn = extern "asm" fn() clobbers(AF, BC, DE, HL, IX, IY);
+static mut G_SOUND_ISR_PTR: u16 = 0u16;
+
+#[isr_entry]
+pub fn on_sound_isr_entry() {
+    mdxnt_pc88_sound_isr();
+}
+
+pub fn main() {
+    let fp: IsrFn = on_sound_isr_entry;
+    G_SOUND_ISR_PTR = fp.addr();
+    mdxnt_init();
+    mdxnt_play_bgm(&MINI_SONG);
+    mdxnt_play_se(&MINI_SONG);
+    let _a: u8 = mdxnt_bgm_active() ^ mdxnt_se_busy();
+    mdxnt_ssg_blip(0u8, 300u16, 12u8, 2u8);
+    mdxnt_stop_se();
+    mdxnt_stop_bgm();
+    mdxnt_shutdown();
+}
+""")
+    run_cmd([
+        aun_bin, "build", "--release", "--format", "bin",
+        "-o", BUILD / "out_z80_pc88_fnptr",
+        pc88_fnptr,
+        ROOT / "src" / "mdxnt_drv.aun",
+        ROOT / "hal" / "pc88_sr" / "mdxnt_hal_pc88.aun",
+    ])
+    fnptr_manifest = json.loads((BUILD / "out_z80_pc88_fnptr" / "pc88_fnptr_isr.manifest.json").read_text())
+    fnptr_drv_clones = [
+        k for k in fnptr_manifest.get("resident_symbol_sizes", {})
+        if "__isr_p" in k and k.startswith("mdxnt_drv__")
+    ]
+    assert not fnptr_drv_clones, f"Unexpected driver ISR clones in pc88_fnptr_isr: {fnptr_drv_clones}"
+    print(
+        f"[PASS] Z80 PC-8801mkIISR fnptr #[isr_entry] build "
+        f"(binary={fnptr_manifest['binary_size']}B, driver __isr_p clones=0)"
+    )
 
     # 2. Additional multi-target builds (ARM Cortex-M33, AArch64, MOS 6502, Motorola 68000)
     mock_hal_common = """\
@@ -450,6 +517,31 @@ pub fn run_demo() {
     mdxnt_init();
     mdxnt_play_bgm(&MINI_SONG);
     mdxnt_tick_isr();
+    mdxnt_shutdown();
+}
+""",
+            [],
+        ),
+        (
+            "m68k",
+            """\
+target md : m68k {
+    space Rom @ 0x000000..0x03FFFF;
+    space Ram @ 0xFF0000..0xFFF7FF;
+    stack MainStack @ 0xFFF800..0xFFFFFF;
+    interrupt_controller MdInt {
+        disable => asm!("ori.w #$0700, sr");
+        enable  => asm!("andi.w #$F8FF, sr");
+        source VBlank @ vector(0x0078);
+    }
+}
+""",
+            """\
+#[interrupt(VBlank)]
+fn on_vblank() { mdxnt_tick_isr(); }
+pub fn main() {
+    mdxnt_init();
+    mdxnt_play_bgm(&MINI_SONG);
     mdxnt_shutdown();
 }
 """,

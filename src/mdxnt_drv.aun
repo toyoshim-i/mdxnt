@@ -122,27 +122,36 @@ struct SsgBlipSlot {
     vol: u8,
 }
 
+enum PendingCmd: u8 {
+    None = 0u8,
+    Stop = 1u8,
+    Play = 2u8,
+}
+
 static mut S_BGM_DATA: &const [u8];
 static mut S_SE_DATA: &const [u8];
+static mut S_BGM_PENDING_DATA: &const [u8];
+static mut S_SE_PENDING_DATA: &const [u8];
+static mut S_BGM_CMD: PendingCmd = PendingCmd::None;
+static mut S_SE_CMD: PendingCmd = PendingCmd::None;
 static mut S_CH: [MdxntCh; 8];
 static mut S_BLIP: [SsgBlipSlot; 3];
 static mut S_SSG_MIXER: u8 = 0x38u8;
 static mut S_SSG_NFREQ: u8 = 0xFFu8;
 static mut S_SSG_TP_HI: [u8; 3] = [0xFFu8, 0xFFu8, 0xFFu8];
 static mut S_INITED: bool = false;
+static mut S_BGM_ACTIVE: bool = false;
 static mut S_SE_ACTIVE: bool = false;
 
 // --------------------------------------------------------------------------
 // Target-Independent Little-Endian Stream Helpers
 // --------------------------------------------------------------------------
-#[reentrant]
 fn read_u16_le(data: &const [u8], off: u16) -> u16 {
     let lo: u16 = data[off] as u16;
     let hi: u16 = data[off +% 1u16] as u16;
     lo | (hi << 8u16)
 }
 
-#[reentrant]
 fn clamp_i16(v: i16, lo: i16, hi: i16) -> i16 {
     if v < lo {
         lo
@@ -162,9 +171,8 @@ fn is_valid_mdxt(data: &const [u8]) -> bool {
 }
 
 // --------------------------------------------------------------------------
-// Low-Level OPN FM / SSG Output Helpers
+// Low-Level OPN FM / SSG Output Helpers (ISR-only)
 // --------------------------------------------------------------------------
-#[reentrant]
 fn ssg_write_tone(ssg_ch: u8, tp_in: u16) {
     let mut tp: u16 = tp_in;
     let r: u8 = ssg_ch << 1u8;
@@ -182,12 +190,10 @@ fn ssg_write_tone(ssg_ch: u8, tp_in: u16) {
     }
 }
 
-#[reentrant]
 fn ssg_write_vol(ssg_ch: u8, vol: u8) {
     mdxnt_opn_write(8u8 +% ssg_ch, vol & 0x0Fu8);
 }
 
-#[reentrant]
 fn ssg_apply_mixer(ssg_ch: u8, mode: u8, nfreq: u8) {
     let tbit: u8 = 1u8 << ssg_ch;
     let nbit: u8 = 8u8 << ssg_ch;
@@ -264,7 +270,6 @@ fn fm_write_freq(fm_ch: u8, blk: u8, fnum: u16) {
     mdxnt_opn_write(0xA0u8 +% fm_ch, (fnum & 0x00FFu16) as u8);
 }
 
-#[reentrant]
 fn fm_key_off(fm_ch: u8) {
     mdxnt_opn_write(0x28u8, fm_ch);
 }
@@ -273,7 +278,6 @@ fn fm_key_on(fm_ch: u8) {
     mdxnt_opn_write(0x28u8, 0xF0u8 | fm_ch);
 }
 
-#[reentrant]
 fn div16_sym(x: i16) -> i16 {
     if x >= 0i16 {
         ((x as u16) >> 4u16) as i16
@@ -283,7 +287,6 @@ fn div16_sym(x: i16) -> i16 {
     }
 }
 
-#[reentrant]
 fn ssg_eff_tp(c: &MdxntCh) -> u16 {
     let mut out_f: i16 = c.cur_freq as i16;
     if c.flags.lfo_on {
@@ -292,7 +295,6 @@ fn ssg_eff_tp(c: &MdxntCh) -> u16 {
     clamp_i16(out_f, 16i16, 4095i16) as u16
 }
 
-#[reentrant]
 fn ssg_ch_owned_by_bgm(ssg_ch: u8) -> bool {
     if S_BLIP[ssg_ch].ticks > 0u8 || S_BLIP[ssg_ch].pending {
         return false;
@@ -306,12 +308,10 @@ fn ssg_ch_owned_by_bgm(ssg_ch: u8) -> bool {
     true
 }
 
-#[reentrant]
 fn ssg_ch_owned_by_se(ssg_ch: u8) -> bool {
     S_BLIP[ssg_ch].ticks == 0u8 && !S_BLIP[ssg_ch].pending
 }
 
-#[reentrant]
 fn bgm_any_active() -> bool {
     for i in 0u8..MDXNT_NUM_BGM_CH {
         if S_CH[i].flags.active {
@@ -321,7 +321,6 @@ fn bgm_any_active() -> bool {
     false
 }
 
-#[reentrant]
 fn ssg_restore_channel(hw_ch: u8) {
     if S_BLIP[hw_ch].ticks > 0u8 || S_BLIP[hw_ch].pending {
         return;
@@ -865,8 +864,82 @@ fn step_channel(c: &mut MdxntCh, slot: u8) {
 // --------------------------------------------------------------------------
 // OPN Timer-B ISR Entry & Public API
 // --------------------------------------------------------------------------
+fn apply_pending_requests() {
+    match S_BGM_CMD {
+        PendingCmd::None => {}
+        PendingCmd::Stop => {
+            S_BGM_CMD = PendingCmd::None;
+            for i in 0u8..MDXNT_NUM_BGM_CH {
+                S_CH[i].flags.active = false;
+            }
+            for i in 0u8..3u8 {
+                fm_key_off(i);
+            }
+            for i in 0u8..3u8 {
+                if ssg_ch_owned_by_bgm(i) {
+                    ssg_write_vol(i, 0u8);
+                }
+            }
+        }
+        PendingCmd::Play => {
+            S_BGM_CMD = PendingCmd::None;
+            let mdxt_data: &const [u8] = S_BGM_PENDING_DATA;
+            S_BGM_DATA = mdxt_data;
+            for i in 0u8..3u8 {
+                fm_key_off(i);
+            }
+            for i in 0u8..3u8 {
+                if ssg_ch_owned_by_bgm(i) {
+                    ssg_write_vol(i, 0u8);
+                }
+            }
+            let vtbl_off: u16 = read_u16_le(mdxt_data, 6u16);
+            mdxnt_opn_write(0x26u8, mdxt_data[5u16]);
+            for i in 0u8..MDXNT_NUM_BGM_CH {
+                let coff: u16 = read_u16_le(mdxt_data, 8u16 +% ((i << 1u8) as u16));
+                ch_reset(&mut S_CH[i], vtbl_off, coff);
+            }
+        }
+    }
+
+    match S_SE_CMD {
+        PendingCmd::None => {}
+        PendingCmd::Stop => {
+            S_SE_CMD = PendingCmd::None;
+            S_CH[6].flags.active = false;
+            S_CH[7].flags.active = false;
+            S_SE_ACTIVE = false;
+            ssg_restore_channel(1u8);
+            ssg_restore_channel(2u8);
+        }
+        PendingCmd::Play => {
+            S_SE_CMD = PendingCmd::None;
+            let mdxt_data: &const [u8] = S_SE_PENDING_DATA;
+            S_SE_DATA = mdxt_data;
+            let off_d: u16 = read_u16_le(mdxt_data, 16u16);
+            let off_e: u16 = read_u16_le(mdxt_data, 18u16);
+            if !bgm_any_active() {
+                mdxnt_opn_write(0x26u8, mdxt_data[5u16]);
+            }
+            ch_reset(&mut S_CH[6], 0u16, off_d);
+            ch_reset(&mut S_CH[7], 0u16, off_e);
+            if !S_CH[6].flags.active {
+                ssg_restore_channel(1u8);
+            } else if ssg_ch_owned_by_se(1u8) {
+                ssg_write_vol(1u8, 0u8);
+            }
+            if !S_CH[7].flags.active {
+                ssg_restore_channel(2u8);
+            } else if ssg_ch_owned_by_se(2u8) {
+                ssg_write_vol(2u8, 0u8);
+            }
+        }
+    }
+}
+
 pub(crate) fn mdxnt_tick_isr() {
     mdxnt_hw_ack_timer_b();
+    apply_pending_requests();
 
     for i in 0u8..3u8 {
         let b: &mut SsgBlipSlot = &mut S_BLIP[i];
@@ -890,6 +963,7 @@ pub(crate) fn mdxnt_tick_isr() {
             step_channel(&mut S_CH[i], i);
         }
     }
+    S_BGM_ACTIVE = bgm_any_active();
     S_SE_ACTIVE = S_CH[6].flags.active || S_CH[7].flags.active;
 }
 
@@ -903,13 +977,16 @@ pub(crate) fn mdxnt_init() {
         S_BLIP[i].ticks = 0u8;
         S_SSG_TP_HI[i] = 0xFFu8;
     }
+    S_BGM_CMD = PendingCmd::None;
+    S_SE_CMD = PendingCmd::None;
+    S_BGM_ACTIVE = false;
     S_SE_ACTIVE = false;
     S_SSG_MIXER = 0x38u8;
     S_SSG_NFREQ = 0xFFu8;
 
     mdxnt_opn_write(0x2Du8, 0u8);
     for i in 0u8..3u8 {
-        fm_key_off(i);
+        mdxnt_opn_write(0x28u8, i);
     }
     mdxnt_opn_write(7u8, 0x38u8);
     for i in 0u8..3u8 {
@@ -929,11 +1006,14 @@ pub(crate) fn mdxnt_shutdown() {
         S_CH[i].flags.active = false;
     }
     for i in 0u8..3u8 {
-        fm_key_off(i);
+        mdxnt_opn_write(0x28u8, i);
     }
     for i in 0u8..3u8 {
         mdxnt_opn_write(8u8 +% i, 0u8);
     }
+    S_BGM_CMD = PendingCmd::None;
+    S_SE_CMD = PendingCmd::None;
+    S_BGM_ACTIVE = false;
     S_SE_ACTIVE = false;
     S_INITED = false;
 }
@@ -943,42 +1023,21 @@ pub(crate) fn mdxnt_play_bgm(mdxt_data: &const [u8]) {
         return;
     }
     mdxnt_enter_crit();
-    S_BGM_DATA = mdxt_data;
-    for i in 0u8..3u8 {
-        fm_key_off(i);
-    }
-    for i in 0u8..3u8 {
-        if ssg_ch_owned_by_bgm(i) {
-            ssg_write_vol(i, 0u8);
-        }
-    }
-    let vtbl_off: u16 = read_u16_le(mdxt_data, 6u16);
-    mdxnt_opn_write(0x26u8, mdxt_data[5u16]);
-    for i in 0u8..MDXNT_NUM_BGM_CH {
-        let coff: u16 = read_u16_le(mdxt_data, 8u16 +% ((i << 1u8) as u16));
-        ch_reset(&mut S_CH[i], vtbl_off, coff);
-    }
+    S_BGM_PENDING_DATA = mdxt_data;
+    S_BGM_CMD = PendingCmd::Play;
+    S_BGM_ACTIVE = true;
     mdxnt_leave_crit();
 }
 
 pub(crate) fn mdxnt_stop_bgm() {
     mdxnt_enter_crit();
-    for i in 0u8..MDXNT_NUM_BGM_CH {
-        S_CH[i].flags.active = false;
-    }
-    for i in 0u8..3u8 {
-        fm_key_off(i);
-    }
-    for i in 0u8..3u8 {
-        if ssg_ch_owned_by_bgm(i) {
-            ssg_write_vol(i, 0u8);
-        }
-    }
+    S_BGM_CMD = PendingCmd::Stop;
+    S_BGM_ACTIVE = false;
     mdxnt_leave_crit();
 }
 
 pub(crate) fn mdxnt_bgm_active() -> u8 {
-    if bgm_any_active() { 1u8 } else { 0u8 }
+    if S_BGM_ACTIVE { 1u8 } else { 0u8 }
 }
 
 pub(crate) fn mdxnt_play_se(mdxt_data: &const [u8]) {
@@ -986,35 +1045,16 @@ pub(crate) fn mdxnt_play_se(mdxt_data: &const [u8]) {
         return;
     }
     mdxnt_enter_crit();
-    S_SE_DATA = mdxt_data;
-    let off_d: u16 = read_u16_le(mdxt_data, 16u16);
-    let off_e: u16 = read_u16_le(mdxt_data, 18u16);
-    if !bgm_any_active() {
-        mdxnt_opn_write(0x26u8, mdxt_data[5u16]);
-    }
-    ch_reset(&mut S_CH[6], 0u16, off_d);
-    ch_reset(&mut S_CH[7], 0u16, off_e);
-    if !S_CH[6].flags.active {
-        ssg_restore_channel(1u8);
-    } else if ssg_ch_owned_by_se(1u8) {
-        ssg_write_vol(1u8, 0u8);
-    }
-    if !S_CH[7].flags.active {
-        ssg_restore_channel(2u8);
-    } else if ssg_ch_owned_by_se(2u8) {
-        ssg_write_vol(2u8, 0u8);
-    }
-    S_SE_ACTIVE = S_CH[6].flags.active || S_CH[7].flags.active;
+    S_SE_PENDING_DATA = mdxt_data;
+    S_SE_CMD = PendingCmd::Play;
+    S_SE_ACTIVE = true;
     mdxnt_leave_crit();
 }
 
 pub(crate) fn mdxnt_stop_se() {
     mdxnt_enter_crit();
-    S_CH[6].flags.active = false;
-    S_CH[7].flags.active = false;
+    S_SE_CMD = PendingCmd::Stop;
     S_SE_ACTIVE = false;
-    ssg_restore_channel(1u8);
-    ssg_restore_channel(2u8);
     mdxnt_leave_crit();
 }
 
