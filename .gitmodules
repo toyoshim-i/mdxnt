@@ -1,3 +1,6 @@
 [submodule "third_party/ymfm"]
 	path = third_party/ymfm
 	url = https://github.com/aaronsgiles/ymfm.git
+[submodule "third_party/aun"]
+	path = third_party/aun
+	url = https://github.com/toyoshim-i/aun.git
