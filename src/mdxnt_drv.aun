@@ -74,6 +74,12 @@ struct ChFlags {
     lfo_on: bool,
 }
 
+const SF_FM: u8 = 1u8;
+const SF_SE: u8 = 2u8;
+const SF_OUT: u8 = 4u8;
+
+const SSG_TBIT: [u8; 3] = [1u8, 2u8, 4u8];
+
 const MDXNT_NUM_BGM_CH: u8 = 6u8;
 const MDXNT_TOTAL_CH: u8 = 8u8;
 const MDXNT_REP_DEPTH: u8 = 4u8;
@@ -94,7 +100,7 @@ struct MdxntCh {
     fm_con: u8,
     lfo_dir: i8,
     // Zero-initialized tail
-    gate: u16,
+    gate: u8,
     cur_vol: u8,
     voice: u8,
     env_cnt: u8,
@@ -134,6 +140,7 @@ static mut S_BGM_PENDING_DATA: &const [u8];
 static mut S_SE_PENDING_DATA: &const [u8];
 static mut S_BGM_CMD: PendingCmd = PendingCmd::None;
 static mut S_SE_CMD: PendingCmd = PendingCmd::None;
+static mut S_PENDING: bool = false;
 static mut S_CH: [MdxntCh; 8];
 static mut S_BLIP: [SsgBlipSlot; 3];
 static mut S_SSG_MIXER: u8 = 0x38u8;
@@ -142,6 +149,7 @@ static mut S_SSG_TP_HI: [u8; 3] = [0xFFu8, 0xFFu8, 0xFFu8];
 static mut S_INITED: bool = false;
 static mut S_BGM_ACTIVE: bool = false;
 static mut S_SE_ACTIVE: bool = false;
+static mut S_BLIP_ACTIVE: bool = false;
 
 // --------------------------------------------------------------------------
 // Target-Independent Little-Endian Stream Helpers
@@ -152,13 +160,23 @@ fn read_u16_le(data: &const [u8], off: u16) -> u16 {
     lo | (hi << 8u16)
 }
 
-fn clamp_i16(v: i16, lo: i16, hi: i16) -> i16 {
-    if v < lo {
-        lo
-    } else if v > hi {
-        hi
+fn clamp_fm(v: i16) -> u16 {
+    if v < 256i16 {
+        256u16
+    } else if v > 2047i16 {
+        2047u16
     } else {
-        v
+        v as u16
+    }
+}
+
+fn clamp_ssg(v: i16) -> u16 {
+    if v < 16i16 {
+        16u16
+    } else if v > 4095i16 {
+        4095u16
+    } else {
+        v as u16
     }
 }
 
@@ -195,8 +213,8 @@ fn ssg_write_vol(ssg_ch: u8, vol: u8) {
 }
 
 fn ssg_apply_mixer(ssg_ch: u8, mode: u8, nfreq: u8) {
-    let tbit: u8 = 1u8 << ssg_ch;
-    let nbit: u8 = 8u8 << ssg_ch;
+    let tbit: u8 = SSG_TBIT[ssg_ch];
+    let nbit: u8 = tbit << 3u8;
     let mut next: u8 = S_SSG_MIXER;
     if mode == 0u8 {
         next = (S_SSG_MIXER & (!tbit)) | nbit;
@@ -292,9 +310,10 @@ fn ssg_eff_tp(c: &MdxntCh) -> u16 {
     if c.flags.lfo_on {
         out_f = out_f -% div16_sym(c.lfo_cur);
     }
-    clamp_i16(out_f, 16i16, 4095i16) as u16
+    clamp_ssg(out_f)
 }
 
+#[inline(never)]
 fn ssg_ch_owned_by_bgm(ssg_ch: u8) -> bool {
     if S_BLIP[ssg_ch].ticks > 0u8 || S_BLIP[ssg_ch].pending {
         return false;
@@ -308,6 +327,7 @@ fn ssg_ch_owned_by_bgm(ssg_ch: u8) -> bool {
     true
 }
 
+#[inline(never)]
 fn ssg_ch_owned_by_se(ssg_ch: u8) -> bool {
     S_BLIP[ssg_ch].ticks == 0u8 && !S_BLIP[ssg_ch].pending
 }
@@ -382,7 +402,7 @@ fn ch_reset(c: &mut MdxntCh, vtbl: u16, off: u16) {
     c.fm_con = 4u8;
     c.lfo_dir = 1i8;
     // Zero-initialized tail
-    c.gate = 0u16;
+    c.gate = 0u8;
     c.cur_vol = 0u8;
     c.voice = 0u8;
     c.env_cnt = 0u8;
@@ -409,106 +429,140 @@ fn ssg_scaled_vol(vol: u8, env_lvl: u8) -> u8 {
     if vol == 0u8 || env_lvl == 0u8 {
         return 0u8;
     }
+    if env_lvl == 15u8 {
+        return vol;
+    }
+    if vol == 15u8 {
+        return env_lvl;
+    }
     let p: u16 = (vol * env_lvl) as u16;
     ((p +% (p << 4u16) +% 136u16) >> 8u16) as u8
 }
 
-fn ssg_sync_vol(c: &mut MdxntCh, hw_ch: u8, can_out: bool) {
+fn ssg_sync_vol(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
     let nv: u8 = ssg_scaled_vol(c.vol, c.env_lvl);
     if nv != c.cur_vol {
         c.cur_vol = nv;
-        if can_out {
+        if (flags & SF_OUT) != 0u8 {
             ssg_write_vol(hw_ch, nv);
         }
     }
 }
 
-fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, can_out: bool) {
+// Precondition: c.flags.env_phase != EnvPhase::Off
+fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
     let phase: EnvPhase = c.flags.env_phase;
-    if phase == EnvPhase::Off {
-        return;
-    }
-    let prev_lvl: u8 = c.env_lvl;
     let eidx: u8 = if c.voice < 6u8 { c.voice } else { 0u8 };
     let ep: &SsgEnvPreset = &SSG_ENVS[eidx];
 
-    match phase {
-        EnvPhase::Off => { return; }
-        EnvPhase::Atk => {
-            if (c.env_lvl +% ep.ar) >= 15u8 {
-                c.env_lvl = 15u8;
-                c.flags.env_phase = if ep.dr > 0u8 && ep.sl < 15u8 {
-                    EnvPhase::Dec
-                } else {
-                    EnvPhase::Sus
-                };
-                c.env_cnt = 0u8;
-            } else {
-                c.env_lvl = c.env_lvl +% ep.ar;
-            }
+    if phase == EnvPhase::Sus {
+        if ep.sr == 0u8 || c.env_lvl == 0u8 {
+            return;
         }
-        EnvPhase::Dec => {
-            c.env_cnt = c.env_cnt +% 1u8;
-            if c.env_cnt >= ep.dr {
-                c.env_cnt = 0u8;
-                if c.env_lvl > ep.sl {
-                    c.env_lvl = c.env_lvl -% 1u8;
-                }
-                if c.env_lvl <= ep.sl {
-                    c.env_lvl = ep.sl;
-                    c.flags.env_phase = EnvPhase::Sus;
-                }
-            }
+        let next_cnt: u8 = c.env_cnt +% 1u8;
+        if next_cnt < ep.sr {
+            c.env_cnt = next_cnt;
+            return;
         }
-        EnvPhase::Sus => {
-            if ep.sr > 0u8 && c.env_lvl > 0u8 {
-                c.env_cnt = c.env_cnt +% 1u8;
-                if c.env_cnt >= ep.sr {
-                    c.env_cnt = 0u8;
-                    c.env_lvl = c.env_lvl -% 1u8;
-                }
-            }
-        }
-        EnvPhase::Rel => {
-            if ep.rr == 0u8 {
-                c.env_lvl = 0u8;
-                c.flags.env_phase = EnvPhase::Off;
-            } else {
-                c.env_cnt = c.env_cnt +% 1u8;
-                if c.env_cnt >= ep.rr {
-                    c.env_cnt = 0u8;
-                    if c.env_lvl > 0u8 {
-                        c.env_lvl = c.env_lvl -% 1u8;
-                    }
-                    if c.env_lvl == 0u8 {
-                        c.flags.env_phase = EnvPhase::Off;
-                    }
-                }
-            }
-        }
+        c.env_cnt = 0u8;
+        c.env_lvl = c.env_lvl -% 1u8;
+        ssg_sync_vol(c, hw_ch, flags);
+        return;
     }
 
-    if c.env_lvl != prev_lvl {
-        ssg_sync_vol(c, hw_ch, can_out);
+    if phase == EnvPhase::Dec {
+        let next_cnt: u8 = c.env_cnt +% 1u8;
+        if next_cnt < ep.dr {
+            c.env_cnt = next_cnt;
+            return;
+        }
+        c.env_cnt = 0u8;
+        let sl: u8 = ep.sl;
+        let lvl: u8 = c.env_lvl;
+        if lvl > sl {
+            let nl: u8 = lvl -% 1u8;
+            c.env_lvl = nl;
+            if nl <= sl {
+                c.flags.env_phase = EnvPhase::Sus;
+            }
+            ssg_sync_vol(c, hw_ch, flags);
+        } else if lvl < sl {
+            c.env_lvl = sl;
+            c.flags.env_phase = EnvPhase::Sus;
+            ssg_sync_vol(c, hw_ch, flags);
+        } else {
+            c.flags.env_phase = EnvPhase::Sus;
+        }
+        return;
+    }
+
+    if phase == EnvPhase::Rel {
+        if ep.rr == 0u8 {
+            c.flags.env_phase = EnvPhase::Off;
+            if c.env_lvl != 0u8 {
+                c.env_lvl = 0u8;
+                ssg_sync_vol(c, hw_ch, flags);
+            }
+            return;
+        }
+        let next_cnt: u8 = c.env_cnt +% 1u8;
+        if next_cnt < ep.rr {
+            c.env_cnt = next_cnt;
+            return;
+        }
+        c.env_cnt = 0u8;
+        if c.env_lvl > 0u8 {
+            let nl: u8 = c.env_lvl -% 1u8;
+            c.env_lvl = nl;
+            if nl == 0u8 {
+                c.flags.env_phase = EnvPhase::Off;
+            }
+            ssg_sync_vol(c, hw_ch, flags);
+        } else {
+            c.flags.env_phase = EnvPhase::Off;
+        }
+        return;
+    }
+
+    // EnvPhase::Atk
+    let prev_lvl: u8 = c.env_lvl;
+    let next_lvl: u8 = prev_lvl +% ep.ar;
+    if next_lvl >= 15u8 {
+        c.env_lvl = 15u8;
+        c.flags.env_phase = if ep.dr > 0u8 && ep.sl < 15u8 {
+            EnvPhase::Dec
+        } else {
+            EnvPhase::Sus
+        };
+        c.env_cnt = 0u8;
+        if prev_lvl != 15u8 {
+            ssg_sync_vol(c, hw_ch, flags);
+        }
+    } else if next_lvl != prev_lvl {
+        c.env_lvl = next_lvl;
+        ssg_sync_vol(c, hw_ch, flags);
     }
 }
 
-fn ch_stop(c: &mut MdxntCh, hw_ch: u8, is_fm: bool) {
+fn ch_stop(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
     c.flags.active = false;
     c.flags.key_on = false;
     c.cur_vol = 0u8;
-    if is_fm {
+    if (flags & SF_FM) != 0u8 {
         fm_key_off(hw_ch);
     } else {
         ssg_restore_channel(hw_ch);
     }
+    if (flags & SF_SE) == 0u8 {
+        S_BGM_ACTIVE = bgm_any_active();
+    }
 }
 
-fn apply_vol(c: &mut MdxntCh, hw_ch: u8, is_fm: bool, can_out: bool) {
-    if is_fm {
+fn apply_vol(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
+    if (flags & SF_FM) != 0u8 {
         fm_apply_carrier_tl(hw_ch, c);
     } else {
-        ssg_sync_vol(c, hw_ch, can_out);
+        ssg_sync_vol(c, hw_ch, flags);
     }
 }
 
@@ -527,116 +581,100 @@ fn fetch_u16(data: &const [u8], c: &mut MdxntCh) -> u16 {
 // --------------------------------------------------------------------------
 // Channel Sequencer Step (1 Timer-B tick)
 // --------------------------------------------------------------------------
-fn step_channel(c: &mut MdxntCh, slot: u8) {
-    if !c.flags.active {
-        return;
-    }
-    let is_fm: bool = slot < 3u8;
-    let is_se: bool = slot >= 6u8;
-    let data: &const [u8] = if is_se { S_SE_DATA } else { S_BGM_DATA };
-    let hw_ch: u8 = if is_fm {
-        slot
-    } else if is_se {
-        slot -% 5u8
-    } else {
-        slot -% 3u8
-    };
-    let can_out: bool = if is_fm {
-        true
-    } else if is_se {
-        ssg_ch_owned_by_se(hw_ch)
-    } else {
-        ssg_ch_owned_by_bgm(hw_ch)
-    };
-
+fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
     // 1. Ongoing note: pitch sweep, SSG soft envelope, gate-off
     if c.wait > 1u16 {
         c.wait = c.wait -% 1u16;
         if c.flags.key_on {
-            let mut freq_dirty: bool = false;
-            if c.sweep != 0i16 {
-                let nf: i16 = (c.cur_freq as i16) +% c.sweep;
-                c.cur_freq = if is_fm {
-                    clamp_i16(nf, 256i16, 2047i16) as u16
-                } else {
-                    clamp_i16(nf, 16i16, 4095i16) as u16
-                };
-                freq_dirty = true;
-            }
-            if c.flags.lfo_on {
-                if c.lfo_d_cnt > 0u8 {
-                    c.lfo_d_cnt = c.lfo_d_cnt -% 1u8;
-                } else {
-                    if c.lfo_s_cnt > 0u8 {
-                        c.lfo_s_cnt = c.lfo_s_cnt -% 1u8;
-                    }
-                    if c.lfo_s_cnt == 0u8 {
-                        c.lfo_s_cnt = c.lfo_speed;
-                        let delta: i16 = if c.lfo_dir > 0i8 {
-                            c.lfo_depth
-                        } else {
-                            0i16 -% c.lfo_depth
-                        };
-                        c.lfo_cur = c.lfo_cur +% delta;
-                        freq_dirty = true;
-                        if c.lfo_c_cnt > 0u8 {
-                            c.lfo_c_cnt = c.lfo_c_cnt -% 1u8;
-                        }
-                        if c.lfo_c_cnt == 0u8 {
-                            c.lfo_dir = 0i8 -% c.lfo_dir;
-                            c.lfo_c_cnt = c.lfo_count;
-                        }
-                    }
-                }
-            }
-            if freq_dirty {
-                if is_fm {
-                    let out_f: i16 = clamp_i16((c.cur_freq as i16) +% c.lfo_cur, 256i16, 2047i16);
-                    fm_write_freq(hw_ch, c.cur_blk, out_f as u16);
-                } else if can_out {
-                    let tp: u16 = ssg_eff_tp(c);
-                    ssg_write_tone(hw_ch, tp);
-                }
-            }
-            if c.gate > 0u16 {
-                c.gate = c.gate -% 1u16;
-                if c.gate == 0u16 && !c.flags.tie {
-                    c.flags.key_on = false;
-                    if is_fm {
-                        fm_key_off(hw_ch);
+            let has_sweep: bool = c.sweep != 0i16;
+            if has_sweep || c.flags.lfo_on {
+                let mut freq_dirty: bool = false;
+                if has_sweep {
+                    let nf: i16 = (c.cur_freq as i16) +% c.sweep;
+                    c.cur_freq = if (flags & SF_FM) != 0u8 {
+                        clamp_fm(nf)
                     } else {
-                        c.flags.env_phase = EnvPhase::Rel;
-                        c.env_cnt = 0u8;
+                        clamp_ssg(nf)
+                    };
+                    freq_dirty = true;
+                }
+                if c.flags.lfo_on {
+                    if c.lfo_d_cnt > 0u8 {
+                        c.lfo_d_cnt = c.lfo_d_cnt -% 1u8;
+                    } else {
+                        if c.lfo_s_cnt > 0u8 {
+                            c.lfo_s_cnt = c.lfo_s_cnt -% 1u8;
+                        }
+                        if c.lfo_s_cnt == 0u8 {
+                            c.lfo_s_cnt = c.lfo_speed;
+                            let delta: i16 = if c.lfo_dir > 0i8 {
+                                c.lfo_depth
+                            } else {
+                                0i16 -% c.lfo_depth
+                            };
+                            c.lfo_cur = c.lfo_cur +% delta;
+                            freq_dirty = true;
+                            if c.lfo_c_cnt > 0u8 {
+                                c.lfo_c_cnt = c.lfo_c_cnt -% 1u8;
+                            }
+                            if c.lfo_c_cnt == 0u8 {
+                                c.lfo_dir = 0i8 -% c.lfo_dir;
+                                c.lfo_c_cnt = c.lfo_count;
+                            }
+                        }
                     }
+                }
+                if freq_dirty {
+                    if (flags & SF_FM) != 0u8 {
+                        let out_f: u16 = clamp_fm((c.cur_freq as i16) +% c.lfo_cur);
+                        fm_write_freq(hw_ch, c.cur_blk, out_f);
+                    } else if (flags & SF_OUT) != 0u8 {
+                        let tp: u16 = ssg_eff_tp(c);
+                        ssg_write_tone(hw_ch, tp);
+                    }
+                }
+            }
+            if c.gate > 0u8 {
+                let ng: u8 = c.gate -% 1u8;
+                c.gate = ng;
+                if ng == 0u8 && !c.flags.tie {
+                    c.flags.key_on = false;
+                    if (flags & SF_FM) != 0u8 {
+                        fm_key_off(hw_ch);
+                        return;
+                    }
+                    c.flags.env_phase = EnvPhase::Rel;
+                    c.env_cnt = 0u8;
                 }
             }
         }
-        if !is_fm {
-            step_ssg_env(c, hw_ch, can_out);
+        if (flags & SF_FM) == 0u8 && c.flags.env_phase != EnvPhase::Off {
+            step_ssg_env(c, hw_ch, flags);
         }
         return;
     }
 
     // 2. Fetch next MDX-compatible command(s) until a note/rest or end
+    let data: &const [u8] = if (flags & SF_SE) != 0u8 { S_SE_DATA } else { S_BGM_DATA };
     for _guard in 0u8..64u8 {
         let cmd: u8 = fetch_u8(data, c);
 
         if cmd < 0x80u8 {
             // Rest: ticks = cmd + 1
             c.wait = (cmd as u16) +% 1u16;
-            c.gate = 0u16;
+            c.gate = 0u8;
             c.flags.tie = false;
             if c.flags.key_on {
                 c.flags.key_on = false;
-                if is_fm {
+                if (flags & SF_FM) != 0u8 {
                     fm_key_off(hw_ch);
-                } else {
-                    c.flags.env_phase = EnvPhase::Rel;
-                    c.env_cnt = 0u8;
+                    return;
                 }
+                c.flags.env_phase = EnvPhase::Rel;
+                c.env_cnt = 0u8;
             }
-            if !is_fm {
-                step_ssg_env(c, hw_ch, can_out);
+            if (flags & SF_FM) == 0u8 && c.flags.env_phase != EnvPhase::Off {
+                step_ssg_env(c, hw_ch, flags);
             }
             return;
         }
@@ -648,7 +686,15 @@ fn step_channel(c: &mut MdxntCh, slot: u8) {
             let mut oct: u8 = 0u8;
             let mut semi: u8 = note;
             let was_tie: bool = c.flags.tie && c.flags.key_on;
-            while semi >= 12u8 {
+            if semi >= 48u8 {
+                semi = semi -% 48u8;
+                oct = 4u8;
+            }
+            if semi >= 24u8 {
+                semi = semi -% 24u8;
+                oct = oct +% 2u8;
+            }
+            if semi >= 12u8 {
                 semi = semi -% 12u8;
                 oct = oct +% 1u8;
             }
@@ -664,38 +710,38 @@ fn step_channel(c: &mut MdxntCh, slot: u8) {
             }
 
             if next_is_tie(data, c.ptr) {
-                c.gate = 0u16;
+                c.gate = 0u8;
             } else if (c.q & 0x80u8) != 0u8 {
                 let off_t: u16 = (c.q & 0x7Fu8) as u16;
                 c.gate = if off_t == 0u16 {
-                    0u16
+                    0u8
                 } else if ticks > off_t {
-                    ticks -% off_t
+                    (ticks -% off_t) as u8
                 } else {
-                    1u16
+                    1u8
                 };
             } else if c.q >= 8u8 {
-                c.gate = 0u16;
+                c.gate = 0u8;
             } else {
                 let mut g: u16 = 0u16;
                 if (c.q & 1u8) != 0u8 { g = g +% ticks; }
                 if (c.q & 2u8) != 0u8 { g = g +% (ticks << 1u16); }
                 if (c.q & 4u8) != 0u8 { g = g +% (ticks << 2u16); }
                 g = g >> 3u16;
-                c.gate = if g < 1u16 { 1u16 } else { g };
+                c.gate = if g < 1u16 { 1u8 } else { g as u8 };
             }
 
-            if is_fm {
-                let fnum: i16 = clamp_i16((FM_FNUM[semi] as i16) +% c.detune, 256i16, 2047i16);
+            if (flags & SF_FM) != 0u8 {
+                let fnum: u16 = clamp_fm((FM_FNUM[semi] as i16) +% c.detune);
                 c.cur_blk = oct;
-                c.cur_freq = fnum as u16;
-                let out_f: i16 = if was_tie && c.flags.lfo_on {
-                    clamp_i16(fnum +% c.lfo_cur, 256i16, 2047i16)
+                c.cur_freq = fnum;
+                let out_f: u16 = if was_tie && c.flags.lfo_on {
+                    clamp_fm((fnum as i16) +% c.lfo_cur)
                 } else {
                     fnum
                 };
                 if !was_tie { fm_key_off(hw_ch); }
-                fm_write_freq(hw_ch, oct, out_f as u16);
+                fm_write_freq(hw_ch, oct, out_f);
                 if !was_tie { fm_key_on(hw_ch); }
                 c.flags.key_on = true;
             } else {
@@ -705,8 +751,11 @@ fn step_channel(c: &mut MdxntCh, slot: u8) {
                     let sh1: u16 = (oct -% 1u8) as u16;
                     tp = (tp +% (1u16 << sh2)) >> sh1;
                 }
-                let adj: i16 = clamp_i16((tp as i16) -% div16_sym(c.detune), 16i16, 4095i16);
-                c.cur_freq = adj as u16;
+                let mut adj: i16 = tp as i16;
+                if c.detune != 0i16 {
+                    adj = adj -% div16_sym(c.detune);
+                }
+                c.cur_freq = clamp_ssg(adj);
                 if !was_tie {
                     let eidx: u8 = if c.voice < 6u8 { c.voice } else { 0u8 };
                     let ep: &SsgEnvPreset = &SSG_ENVS[eidx];
@@ -721,7 +770,7 @@ fn step_channel(c: &mut MdxntCh, slot: u8) {
                     };
                     c.cur_vol = ssg_scaled_vol(c.vol, c.env_lvl);
                 }
-                if can_out {
+                if (flags & SF_OUT) != 0u8 {
                     ssg_apply_mixer(hw_ch, c.ssg_mode, c.ssg_nfreq);
                     let out_tp: u16 = if was_tie && c.flags.lfo_on {
                         ssg_eff_tp(c)
@@ -742,14 +791,14 @@ fn step_channel(c: &mut MdxntCh, slot: u8) {
         match cmd {
             0xFFu8 => {
                 let tb: u8 = fetch_u8(data, c);
-                if !is_se || !bgm_any_active() {
+                if (flags & SF_SE) == 0u8 || !S_BGM_ACTIVE {
                     mdxnt_opn_write(0x26u8, tb);
                 }
             }
             0xFDu8 => {
                 let v: u8 = fetch_u8(data, c);
                 c.voice = v;
-                if is_fm {
+                if (flags & SF_FM) != 0u8 {
                     if c.flags.key_on && !c.flags.tie {
                         fm_key_off(hw_ch);
                         c.flags.key_on = false;
@@ -759,19 +808,19 @@ fn step_channel(c: &mut MdxntCh, slot: u8) {
             }
             0xFBu8 => {
                 c.vol = fetch_u8(data, c) & 15u8;
-                apply_vol(c, hw_ch, is_fm, can_out);
+                apply_vol(c, hw_ch, flags);
             }
             0xFAu8 => {
                 if c.vol > 0u8 {
                     c.vol = c.vol -% 1u8;
                 }
-                apply_vol(c, hw_ch, is_fm, can_out);
+                apply_vol(c, hw_ch, flags);
             }
             0xF9u8 => {
                 if c.vol < 15u8 {
                     c.vol = c.vol +% 1u8;
                 }
-                apply_vol(c, hw_ch, is_fm, can_out);
+                apply_vol(c, hw_ch, flags);
             }
             0xF8u8 => {
                 c.q = fetch_u8(data, c);
@@ -846,37 +895,39 @@ fn step_channel(c: &mut MdxntCh, slot: u8) {
                     c.rep_sp = 0u8;
                     c.ptr = loop_off;
                 } else {
-                    ch_stop(c, hw_ch, is_fm);
+                    ch_stop(c, hw_ch, flags);
                     return;
                 }
             }
             _ => {
-                ch_stop(c, hw_ch, is_fm);
+                ch_stop(c, hw_ch, flags);
                 return;
             }
         }
     }
 
     // ISR safety net
-    ch_stop(c, hw_ch, is_fm);
+    ch_stop(c, hw_ch, flags);
 }
 
 // --------------------------------------------------------------------------
 // OPN Timer-B ISR Entry & Public API
 // --------------------------------------------------------------------------
 fn apply_pending_requests() {
+    S_PENDING = false;
     match S_BGM_CMD {
-        PendingCmd::None => {}
         PendingCmd::Stop => {
             S_BGM_CMD = PendingCmd::None;
+            S_BGM_ACTIVE = false;
             for i in 0u8..MDXNT_NUM_BGM_CH {
                 S_CH[i].flags.active = false;
             }
             for i in 0u8..3u8 {
                 fm_key_off(i);
             }
+            let check_own: bool = S_BLIP_ACTIVE || S_SE_ACTIVE;
             for i in 0u8..3u8 {
-                if ssg_ch_owned_by_bgm(i) {
+                if !check_own || ssg_ch_owned_by_bgm(i) {
                     ssg_write_vol(i, 0u8);
                 }
             }
@@ -888,22 +939,28 @@ fn apply_pending_requests() {
             for i in 0u8..3u8 {
                 fm_key_off(i);
             }
+            let check_own: bool = S_BLIP_ACTIVE || S_SE_ACTIVE;
             for i in 0u8..3u8 {
-                if ssg_ch_owned_by_bgm(i) {
+                if !check_own || ssg_ch_owned_by_bgm(i) {
                     ssg_write_vol(i, 0u8);
                 }
             }
             let vtbl_off: u16 = read_u16_le(mdxt_data, 6u16);
             mdxnt_opn_write(0x26u8, mdxt_data[5u16]);
+            let mut any_bgm: bool = false;
             for i in 0u8..MDXNT_NUM_BGM_CH {
                 let coff: u16 = read_u16_le(mdxt_data, 8u16 +% ((i << 1u8) as u16));
                 ch_reset(&mut S_CH[i], vtbl_off, coff);
+                if coff != 0u16 {
+                    any_bgm = true;
+                }
             }
+            S_BGM_ACTIVE = any_bgm;
         }
+        _ => {}
     }
 
     match S_SE_CMD {
-        PendingCmd::None => {}
         PendingCmd::Stop => {
             S_SE_CMD = PendingCmd::None;
             S_CH[6].flags.active = false;
@@ -918,53 +975,101 @@ fn apply_pending_requests() {
             S_SE_DATA = mdxt_data;
             let off_d: u16 = read_u16_le(mdxt_data, 16u16);
             let off_e: u16 = read_u16_le(mdxt_data, 18u16);
-            if !bgm_any_active() {
+            if !S_BGM_ACTIVE {
                 mdxnt_opn_write(0x26u8, mdxt_data[5u16]);
             }
             ch_reset(&mut S_CH[6], 0u16, off_d);
             ch_reset(&mut S_CH[7], 0u16, off_e);
             if !S_CH[6].flags.active {
                 ssg_restore_channel(1u8);
-            } else if ssg_ch_owned_by_se(1u8) {
+            } else if !S_BLIP_ACTIVE || ssg_ch_owned_by_se(1u8) {
                 ssg_write_vol(1u8, 0u8);
             }
             if !S_CH[7].flags.active {
                 ssg_restore_channel(2u8);
-            } else if ssg_ch_owned_by_se(2u8) {
+            } else if !S_BLIP_ACTIVE || ssg_ch_owned_by_se(2u8) {
                 ssg_write_vol(2u8, 0u8);
             }
+            S_SE_ACTIVE = S_CH[6].flags.active || S_CH[7].flags.active;
         }
+        _ => {}
     }
 }
 
 pub(crate) fn mdxnt_tick_isr() {
     mdxnt_hw_ack_timer_b();
-    apply_pending_requests();
+    if S_PENDING {
+        apply_pending_requests();
+    }
 
-    for i in 0u8..3u8 {
-        let b: &mut SsgBlipSlot = &mut S_BLIP[i];
-        if b.pending {
-            b.pending = false;
-            ssg_apply_mixer(i, 0u8, 12u8);
-            ssg_write_tone(i, b.tp);
-            ssg_write_vol(i, b.vol);
-        } else if b.ticks > 0u8 {
-            b.ticks = b.ticks -% 1u8;
-            if b.ticks == 1u8 {
-                ssg_write_vol(i, b.vol >> 1u8);
-            } else if b.ticks == 0u8 {
-                ssg_restore_channel(i);
+    if S_BLIP_ACTIVE {
+        let mut any_blip: bool = false;
+        for i in 0u8..3u8 {
+            let b: &mut SsgBlipSlot = &mut S_BLIP[i];
+            if b.pending {
+                b.pending = false;
+                any_blip = true;
+                ssg_apply_mixer(i, 0u8, 12u8);
+                ssg_write_tone(i, b.tp);
+                ssg_write_vol(i, b.vol);
+            } else if b.ticks > 0u8 {
+                let nt: u8 = b.ticks -% 1u8;
+                b.ticks = nt;
+                if nt == 1u8 {
+                    any_blip = true;
+                    ssg_write_vol(i, b.vol >> 1u8);
+                } else if nt == 0u8 {
+                    ssg_restore_channel(i);
+                } else {
+                    any_blip = true;
+                }
+            }
+        }
+        S_BLIP_ACTIVE = any_blip;
+    }
+
+    if S_BGM_ACTIVE {
+        // FM BGM channels (0..2)
+        for i in 0u8..3u8 {
+            if S_CH[i].flags.active {
+                step_channel(&mut S_CH[i], i, SF_FM | SF_OUT);
+            }
+        }
+        // SSG BGM channels (3..5)
+        let check_bgm_own: bool = S_BLIP_ACTIVE || S_SE_ACTIVE;
+        for i in 0u8..3u8 {
+            let idx: u8 = 3u8 +% i;
+            if S_CH[idx].flags.active {
+                let flags: u8 = if !check_bgm_own || ssg_ch_owned_by_bgm(i) {
+                    SF_OUT
+                } else {
+                    0u8
+                };
+                step_channel(&mut S_CH[idx], i, flags);
             }
         }
     }
 
-    for i in 0u8..MDXNT_TOTAL_CH {
-        if S_CH[i].flags.active {
-            step_channel(&mut S_CH[i], i);
+    if S_SE_ACTIVE {
+        // SE channels (6..7 -> hw SSG ch 1..2), unrolled to avoid idx*sizeof(MdxntCh) mul
+        if S_CH[6].flags.active {
+            let flags: u8 = if !S_BLIP_ACTIVE || ssg_ch_owned_by_se(1u8) {
+                SF_SE | SF_OUT
+            } else {
+                SF_SE
+            };
+            step_channel(&mut S_CH[6], 1u8, flags);
         }
+        if S_CH[7].flags.active {
+            let flags: u8 = if !S_BLIP_ACTIVE || ssg_ch_owned_by_se(2u8) {
+                SF_SE | SF_OUT
+            } else {
+                SF_SE
+            };
+            step_channel(&mut S_CH[7], 2u8, flags);
+        }
+        S_SE_ACTIVE = S_CH[6].flags.active || S_CH[7].flags.active;
     }
-    S_BGM_ACTIVE = bgm_any_active();
-    S_SE_ACTIVE = S_CH[6].flags.active || S_CH[7].flags.active;
 }
 
 pub(crate) fn mdxnt_init() {
@@ -979,8 +1084,10 @@ pub(crate) fn mdxnt_init() {
     }
     S_BGM_CMD = PendingCmd::None;
     S_SE_CMD = PendingCmd::None;
+    S_PENDING = false;
     S_BGM_ACTIVE = false;
     S_SE_ACTIVE = false;
+    S_BLIP_ACTIVE = false;
     S_SSG_MIXER = 0x38u8;
     S_SSG_NFREQ = 0xFFu8;
 
@@ -1006,6 +1113,8 @@ pub(crate) fn mdxnt_shutdown() {
         S_CH[i].flags.active = false;
     }
     for i in 0u8..3u8 {
+        S_BLIP[i].pending = false;
+        S_BLIP[i].ticks = 0u8;
         mdxnt_opn_write(0x28u8, i);
     }
     for i in 0u8..3u8 {
@@ -1013,8 +1122,10 @@ pub(crate) fn mdxnt_shutdown() {
     }
     S_BGM_CMD = PendingCmd::None;
     S_SE_CMD = PendingCmd::None;
+    S_PENDING = false;
     S_BGM_ACTIVE = false;
     S_SE_ACTIVE = false;
+    S_BLIP_ACTIVE = false;
     S_INITED = false;
 }
 
@@ -1025,6 +1136,7 @@ pub(crate) fn mdxnt_play_bgm(mdxt_data: &const [u8]) {
     mdxnt_enter_crit();
     S_BGM_PENDING_DATA = mdxt_data;
     S_BGM_CMD = PendingCmd::Play;
+    S_PENDING = true;
     S_BGM_ACTIVE = true;
     mdxnt_leave_crit();
 }
@@ -1032,6 +1144,7 @@ pub(crate) fn mdxnt_play_bgm(mdxt_data: &const [u8]) {
 pub(crate) fn mdxnt_stop_bgm() {
     mdxnt_enter_crit();
     S_BGM_CMD = PendingCmd::Stop;
+    S_PENDING = true;
     S_BGM_ACTIVE = false;
     mdxnt_leave_crit();
 }
@@ -1047,6 +1160,7 @@ pub(crate) fn mdxnt_play_se(mdxt_data: &const [u8]) {
     mdxnt_enter_crit();
     S_SE_PENDING_DATA = mdxt_data;
     S_SE_CMD = PendingCmd::Play;
+    S_PENDING = true;
     S_SE_ACTIVE = true;
     mdxnt_leave_crit();
 }
@@ -1054,6 +1168,7 @@ pub(crate) fn mdxnt_play_se(mdxt_data: &const [u8]) {
 pub(crate) fn mdxnt_stop_se() {
     mdxnt_enter_crit();
     S_SE_CMD = PendingCmd::Stop;
+    S_PENDING = true;
     S_SE_ACTIVE = false;
     mdxnt_leave_crit();
 }
@@ -1073,5 +1188,6 @@ pub(crate) fn mdxnt_ssg_blip(ssg_ch: u8, tp: u16, vol: u8, ticks_in: u8) {
     b.vol = vol & 15u8;
     b.ticks = ticks;
     b.pending = true;
+    S_BLIP_ACTIVE = true;
     mdxnt_leave_crit();
 }

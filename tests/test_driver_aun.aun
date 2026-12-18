@@ -120,6 +120,32 @@ const BAD_MAGIC: [u8; 20] = [
     0x00u8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
     0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
 ];
+const EMPTY_MDXT: [u8; 20] = [
+    0x4Du8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+];
+// 1-tick BGM on ch D (SSG ch.A): 1-tick rest then end
+const SONG_1TICK_BGM: [u8; 24] = [
+    0x4Du8, 0x44u8, 0x58u8, 0x54u8, 6u8, 220u8,
+    0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    20u8, 0u8,
+    0u8, 0u8, 0u8, 0u8,
+    0x00u8,                 // 1-tick rest
+    0xF1u8, 0u8, 0u8,       // end
+];
+// SE on ch E (SSG ch.B): 1-tick rest, then tempo 0xFF 180, 1-tick rest, end
+const SONG_SE_TEMPO: [u8; 27] = [
+    0x4Du8, 0x44u8, 0x58u8, 0x54u8, 6u8, 200u8,
+    0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    20u8, 0u8,
+    0u8, 0u8,
+    0x00u8,                 // tick 1 rest (BGM still active)
+    0xFFu8, 180u8,          // tick 2 tempo change (BGM stops earlier on same tick)
+    0x00u8,
+    0xF1u8, 0u8, 0u8,
+];
 
 #[test]
 fn test_fm_con4_and_pitch() {
@@ -256,6 +282,42 @@ fn test_invalid_mdxt_ignored() {
     mdxnt_play_bgm(&BAD_MAGIC);
     assert!(mdxnt_bgm_active() == 0u8);
     mdxnt_play_se(&BAD_SHORT);
+    assert!(mdxnt_se_busy() == 0u8);
+    mdxnt_shutdown();
+}
+
+#[test]
+fn test_fast_path_state_transitions() {
+    reset_mock();
+    mdxnt_init();
+
+    // Empty MDXT clears active/busy flags on first ISR tick
+    mdxnt_play_bgm(&EMPTY_MDXT);
+    mdxnt_play_se(&EMPTY_MDXT);
+    mdxnt_tick_isr();
+    assert!(mdxnt_bgm_active() == 0u8);
+    assert!(mdxnt_se_busy() == 0u8);
+
+    // Idle ticks produce zero OPN writes (only Timer-B ack)
+    let w0: u16 = S_WRITE_COUNT;
+    mdxnt_tick_isr();
+    mdxnt_tick_isr();
+    assert!(S_WRITE_COUNT == w0);
+
+    // Same-tick BGM stop updates S_BGM_ACTIVE before SE executes tempo 0xFF
+    mdxnt_play_bgm(&SONG_1TICK_BGM);
+    mdxnt_play_se(&SONG_SE_TEMPO);
+    mdxnt_tick_isr(); // Tick 1: BGM active -> SE init must not overwrite Timer-B (220)
+    assert!(S_REGS[0x26] == 220u8);
+    assert!(mdxnt_bgm_active() == 1u8);
+    assert!(mdxnt_se_busy() == 1u8);
+
+    mdxnt_tick_isr(); // Tick 2: BGM hits 0xF1 end -> S_BGM_ACTIVE becomes false -> SE writes 0x26=180
+    assert!(mdxnt_bgm_active() == 0u8);
+    assert!(S_REGS[0x26] == 180u8);
+    assert!(mdxnt_se_busy() == 1u8);
+
+    mdxnt_tick_isr(); // Tick 3: SE hits 0xF1 end
     assert!(mdxnt_se_busy() == 0u8);
     mdxnt_shutdown();
 }
