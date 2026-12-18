@@ -28,7 +28,7 @@ pub(crate) fn mdxnt_opn_write(reg: u8, val: u8) {
     io_out(0x44u8, reg);
     // YM2203 address-to-data settle delay (>= 17 T-states @ 3.9936 MHz;
     // 5x NOP = 20T plus OUT/OUT strobe overhead >= 26T)
-    asm!("nop\nnop\nnop\nnop\nnop", clobbers());
+    asm!("nop\nnop\nnop\nnop\nnop");
     io_out(0x45u8, val);
 }
 
@@ -38,7 +38,7 @@ pub(crate) fn mdxnt_hw_ack_timer_b() {
 }
 
 pub(crate) fn mdxnt_hw_enable_irq(init_tb: u8) {
-    asm!("di", clobbers());
+    asm!("di");
     MDXNT_PC88_IRQ_ARMED = true;
     // Unmask onboard OPN IRQ (Port 0x32 bit 7 = 0), preserving bits 0..6
     let p32: u8 = MDXNT_PC88_P32_SHADOW & 0x7Fu8;
@@ -50,11 +50,11 @@ pub(crate) fn mdxnt_hw_enable_irq(init_tb: u8) {
     // Raise PC-88 IRQ priority level to 5 (enables INT 1 VSYNC + INT 4 SOUND)
     MDXNT_PC88_IRQ_LEVEL = 0x05u8;
     io_out(0xE4u8, 0x05u8);
-    asm!("ei", clobbers());
+    asm!("ei");
 }
 
 pub(crate) fn mdxnt_hw_disable_irq() {
-    asm!("di", clobbers());
+    asm!("di");
     // Stop Timer-B
     mdxnt_opn_write(0x27u8, 0x30u8);
     MDXNT_PC88_IRQ_ARMED = false;
@@ -65,17 +65,17 @@ pub(crate) fn mdxnt_hw_disable_irq() {
     // Restore VSYNC-only IRQ priority level
     MDXNT_PC88_IRQ_LEVEL = 0x02u8;
     io_out(0xE4u8, 0x02u8);
-    asm!("ei", clobbers());
+    asm!("ei");
 }
 
 #[inline(always)]
 pub(crate) fn mdxnt_enter_crit() {
-    asm!("di", clobbers());
+    asm!("di");
 }
 
 #[inline(always)]
 pub(crate) fn mdxnt_leave_crit() {
-    asm!("ei", clobbers());
+    asm!("ei");
 }
 
 pub(crate) fn mdxnt_pc88_sound_isr() {

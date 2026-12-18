@@ -74,9 +74,12 @@ struct ChFlags {
     lfo_on: bool,
 }
 
-const SF_FM: u8 = 1u8;
-const SF_SE: u8 = 2u8;
-const SF_OUT: u8 = 4u8;
+#[bits]
+struct StepFlags {
+    is_fm: bool,
+    is_se: bool,
+    can_out: bool,
+}
 
 const SSG_TBIT: [u8; 3] = [1u8, 2u8, 4u8];
 
@@ -439,18 +442,18 @@ fn ssg_scaled_vol(vol: u8, env_lvl: u8) -> u8 {
     ((p +% (p << 4u16) +% 136u16) >> 8u16) as u8
 }
 
-fn ssg_sync_vol(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
+fn ssg_sync_vol(c: &mut MdxntCh, hw_ch: u8, can_out: bool) {
     let nv: u8 = ssg_scaled_vol(c.vol, c.env_lvl);
     if nv != c.cur_vol {
         c.cur_vol = nv;
-        if (flags & SF_OUT) != 0u8 {
+        if can_out {
             ssg_write_vol(hw_ch, nv);
         }
     }
 }
 
 // Precondition: c.flags.env_phase != EnvPhase::Off
-fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
+fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, can_out: bool) {
     let phase: EnvPhase = c.flags.env_phase;
     let eidx: u8 = if c.voice < 6u8 { c.voice } else { 0u8 };
     let ep: &SsgEnvPreset = &SSG_ENVS[eidx];
@@ -466,7 +469,7 @@ fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
         }
         c.env_cnt = 0u8;
         c.env_lvl = c.env_lvl -% 1u8;
-        ssg_sync_vol(c, hw_ch, flags);
+        ssg_sync_vol(c, hw_ch, can_out);
         return;
     }
 
@@ -485,11 +488,11 @@ fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
             if nl <= sl {
                 c.flags.env_phase = EnvPhase::Sus;
             }
-            ssg_sync_vol(c, hw_ch, flags);
+            ssg_sync_vol(c, hw_ch, can_out);
         } else if lvl < sl {
             c.env_lvl = sl;
             c.flags.env_phase = EnvPhase::Sus;
-            ssg_sync_vol(c, hw_ch, flags);
+            ssg_sync_vol(c, hw_ch, can_out);
         } else {
             c.flags.env_phase = EnvPhase::Sus;
         }
@@ -501,7 +504,7 @@ fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
             c.flags.env_phase = EnvPhase::Off;
             if c.env_lvl != 0u8 {
                 c.env_lvl = 0u8;
-                ssg_sync_vol(c, hw_ch, flags);
+                ssg_sync_vol(c, hw_ch, can_out);
             }
             return;
         }
@@ -517,7 +520,7 @@ fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
             if nl == 0u8 {
                 c.flags.env_phase = EnvPhase::Off;
             }
-            ssg_sync_vol(c, hw_ch, flags);
+            ssg_sync_vol(c, hw_ch, can_out);
         } else {
             c.flags.env_phase = EnvPhase::Off;
         }
@@ -536,33 +539,33 @@ fn step_ssg_env(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
         };
         c.env_cnt = 0u8;
         if prev_lvl != 15u8 {
-            ssg_sync_vol(c, hw_ch, flags);
+            ssg_sync_vol(c, hw_ch, can_out);
         }
     } else if next_lvl != prev_lvl {
         c.env_lvl = next_lvl;
-        ssg_sync_vol(c, hw_ch, flags);
+        ssg_sync_vol(c, hw_ch, can_out);
     }
 }
 
-fn ch_stop(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
+fn ch_stop(c: &mut MdxntCh, hw_ch: u8, flags: StepFlags) {
     c.flags.active = false;
     c.flags.key_on = false;
     c.cur_vol = 0u8;
-    if (flags & SF_FM) != 0u8 {
+    if flags.is_fm {
         fm_key_off(hw_ch);
     } else {
         ssg_restore_channel(hw_ch);
     }
-    if (flags & SF_SE) == 0u8 {
+    if !flags.is_se {
         S_BGM_ACTIVE = bgm_any_active();
     }
 }
 
-fn apply_vol(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
-    if (flags & SF_FM) != 0u8 {
+fn apply_vol(c: &mut MdxntCh, hw_ch: u8, flags: StepFlags) {
+    if flags.is_fm {
         fm_apply_carrier_tl(hw_ch, c);
     } else {
-        ssg_sync_vol(c, hw_ch, flags);
+        ssg_sync_vol(c, hw_ch, flags.can_out);
     }
 }
 
@@ -581,7 +584,7 @@ fn fetch_u16(data: &const [u8], c: &mut MdxntCh) -> u16 {
 // --------------------------------------------------------------------------
 // Channel Sequencer Step (1 Timer-B tick)
 // --------------------------------------------------------------------------
-fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
+fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: StepFlags) {
     // 1. Ongoing note: pitch sweep, SSG soft envelope, gate-off
     if c.wait > 1u16 {
         c.wait = c.wait -% 1u16;
@@ -591,7 +594,7 @@ fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
                 let mut freq_dirty: bool = false;
                 if has_sweep {
                     let nf: i16 = (c.cur_freq as i16) +% c.sweep;
-                    c.cur_freq = if (flags & SF_FM) != 0u8 {
+                    c.cur_freq = if flags.is_fm {
                         clamp_fm(nf)
                     } else {
                         clamp_ssg(nf)
@@ -625,10 +628,10 @@ fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
                     }
                 }
                 if freq_dirty {
-                    if (flags & SF_FM) != 0u8 {
+                    if flags.is_fm {
                         let out_f: u16 = clamp_fm((c.cur_freq as i16) +% c.lfo_cur);
                         fm_write_freq(hw_ch, c.cur_blk, out_f);
-                    } else if (flags & SF_OUT) != 0u8 {
+                    } else if flags.can_out {
                         let tp: u16 = ssg_eff_tp(c);
                         ssg_write_tone(hw_ch, tp);
                     }
@@ -639,7 +642,7 @@ fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
                 c.gate = ng;
                 if ng == 0u8 && !c.flags.tie {
                     c.flags.key_on = false;
-                    if (flags & SF_FM) != 0u8 {
+                    if flags.is_fm {
                         fm_key_off(hw_ch);
                         return;
                     }
@@ -648,14 +651,14 @@ fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
                 }
             }
         }
-        if (flags & SF_FM) == 0u8 && c.flags.env_phase != EnvPhase::Off {
-            step_ssg_env(c, hw_ch, flags);
+        if !flags.is_fm && c.flags.env_phase != EnvPhase::Off {
+            step_ssg_env(c, hw_ch, flags.can_out);
         }
         return;
     }
 
     // 2. Fetch next MDX-compatible command(s) until a note/rest or end
-    let data: &const [u8] = if (flags & SF_SE) != 0u8 { S_SE_DATA } else { S_BGM_DATA };
+    let data: &const [u8] = if flags.is_se { S_SE_DATA } else { S_BGM_DATA };
     for _guard in 0u8..64u8 {
         let cmd: u8 = fetch_u8(data, c);
 
@@ -666,15 +669,15 @@ fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
             c.flags.tie = false;
             if c.flags.key_on {
                 c.flags.key_on = false;
-                if (flags & SF_FM) != 0u8 {
+                if flags.is_fm {
                     fm_key_off(hw_ch);
                     return;
                 }
                 c.flags.env_phase = EnvPhase::Rel;
                 c.env_cnt = 0u8;
             }
-            if (flags & SF_FM) == 0u8 && c.flags.env_phase != EnvPhase::Off {
-                step_ssg_env(c, hw_ch, flags);
+            if !flags.is_fm && c.flags.env_phase != EnvPhase::Off {
+                step_ssg_env(c, hw_ch, flags.can_out);
             }
             return;
         }
@@ -731,7 +734,7 @@ fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
                 c.gate = if g < 1u16 { 1u8 } else { g as u8 };
             }
 
-            if (flags & SF_FM) != 0u8 {
+            if flags.is_fm {
                 let fnum: u16 = clamp_fm((FM_FNUM[semi] as i16) +% c.detune);
                 c.cur_blk = oct;
                 c.cur_freq = fnum;
@@ -770,7 +773,7 @@ fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
                     };
                     c.cur_vol = ssg_scaled_vol(c.vol, c.env_lvl);
                 }
-                if (flags & SF_OUT) != 0u8 {
+                if flags.can_out {
                     ssg_apply_mixer(hw_ch, c.ssg_mode, c.ssg_nfreq);
                     let out_tp: u16 = if was_tie && c.flags.lfo_on {
                         ssg_eff_tp(c)
@@ -791,14 +794,14 @@ fn step_channel(c: &mut MdxntCh, hw_ch: u8, flags: u8) {
         match cmd {
             0xFFu8 => {
                 let tb: u8 = fetch_u8(data, c);
-                if (flags & SF_SE) == 0u8 || !S_BGM_ACTIVE {
+                if !flags.is_se || !S_BGM_ACTIVE {
                     mdxnt_opn_write(0x26u8, tb);
                 }
             }
             0xFDu8 => {
                 let v: u8 = fetch_u8(data, c);
                 c.voice = v;
-                if (flags & SF_FM) != 0u8 {
+                if flags.is_fm {
                     if c.flags.key_on && !c.flags.tie {
                         fm_key_off(hw_ch);
                         c.flags.key_on = false;
@@ -1032,7 +1035,11 @@ pub(crate) fn mdxnt_tick_isr() {
         // FM BGM channels (0..2)
         for i in 0u8..3u8 {
             if S_CH[i].flags.active {
-                step_channel(&mut S_CH[i], i, SF_FM | SF_OUT);
+                step_channel(
+                    &mut S_CH[i],
+                    i,
+                    StepFlags { is_fm: true, is_se: false, can_out: true },
+                );
             }
         }
         // SSG BGM channels (3..5)
@@ -1040,12 +1047,12 @@ pub(crate) fn mdxnt_tick_isr() {
         for i in 0u8..3u8 {
             let idx: u8 = 3u8 +% i;
             if S_CH[idx].flags.active {
-                let flags: u8 = if !check_bgm_own || ssg_ch_owned_by_bgm(i) {
-                    SF_OUT
-                } else {
-                    0u8
-                };
-                step_channel(&mut S_CH[idx], i, flags);
+                let can_out: bool = !check_bgm_own || ssg_ch_owned_by_bgm(i);
+                step_channel(
+                    &mut S_CH[idx],
+                    i,
+                    StepFlags { is_fm: false, is_se: false, can_out: can_out },
+                );
             }
         }
     }
@@ -1053,20 +1060,20 @@ pub(crate) fn mdxnt_tick_isr() {
     if S_SE_ACTIVE {
         // SE channels (6..7 -> hw SSG ch 1..2), unrolled to avoid idx*sizeof(MdxntCh) mul
         if S_CH[6].flags.active {
-            let flags: u8 = if !S_BLIP_ACTIVE || ssg_ch_owned_by_se(1u8) {
-                SF_SE | SF_OUT
-            } else {
-                SF_SE
-            };
-            step_channel(&mut S_CH[6], 1u8, flags);
+            let can_out: bool = !S_BLIP_ACTIVE || ssg_ch_owned_by_se(1u8);
+            step_channel(
+                &mut S_CH[6],
+                1u8,
+                StepFlags { is_fm: false, is_se: true, can_out: can_out },
+            );
         }
         if S_CH[7].flags.active {
-            let flags: u8 = if !S_BLIP_ACTIVE || ssg_ch_owned_by_se(2u8) {
-                SF_SE | SF_OUT
-            } else {
-                SF_SE
-            };
-            step_channel(&mut S_CH[7], 2u8, flags);
+            let can_out: bool = !S_BLIP_ACTIVE || ssg_ch_owned_by_se(2u8);
+            step_channel(
+                &mut S_CH[7],
+                2u8,
+                StepFlags { is_fm: false, is_se: true, can_out: can_out },
+            );
         }
         S_SE_ACTIVE = S_CH[6].flags.active || S_CH[7].flags.active;
     }
